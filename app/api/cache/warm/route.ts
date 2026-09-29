@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createJiraClient } from '@/lib/jira-client'
 import { JiraWorkflowProcessor } from '@/lib/jira-workflow'
 import { cachePool, CacheKeys } from '@/lib/cache-pool'
+import { isCronAuthorized } from '@/lib/cron-auth'
 
 /**
  * Cache warming endpoint
@@ -12,11 +13,7 @@ export async function POST(request: NextRequest) {
   try {
     console.log('🔥 [Cache Warm] Starting cache warming...')
 
-    // Verify authorization
-    const authHeader = request.headers.get('authorization')
-    const expectedToken = process.env.CRON_SECRET || process.env.API_SECRET_KEY
-    
-    if (expectedToken && authHeader !== `Bearer ${expectedToken}`) {
+    if (!isCronAuthorized(request)) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 

@@ -4,6 +4,7 @@ import { createJiraClient } from '@/lib/jira-client'
 import { DocumentationWorkflowProcessor } from '@/lib/documentation-workflow'
 import { writeDocToNormalizedTables } from '@/lib/doc-metrics-db'
 import { cachePool } from '@/lib/cache-pool'
+import { isCronAuthorized } from '@/lib/cron-auth'
 
 const CACHE_KEY = 'documentation-metrics:live'
 
@@ -18,12 +19,8 @@ const CACHE_KEY = 'documentation-metrics:live'
  */
 export async function POST(request: NextRequest) {
   // ── Auth ──────────────────────────────────────────────────────────────────
-  const expectedToken = process.env.CRON_SECRET
-  if (expectedToken) {
-    const authHeader = request.headers.get('authorization')
-    if (authHeader !== `Bearer ${expectedToken}`) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
+  if (!isCronAuthorized(request)) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
@@ -80,9 +77,7 @@ export async function POST(request: NextRequest) {
  * Returns the timestamp of the most recent Doc snapshot.
  */
 export async function GET(request: NextRequest) {
-  const expectedToken = process.env.CRON_SECRET
-  const authHeader = request.headers.get('authorization')
-  if (expectedToken && authHeader === `Bearer ${expectedToken}`) {
+  if (isCronAuthorized(request)) {
     return POST(request)
   }
 

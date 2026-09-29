@@ -15,3 +15,7 @@ prisma/*.db
 prisma/*.db-journal
 *.db
 *.db-journal
+
+# Local env and build caches
+.env
+*.tsbuildinfo

@@ -8,9 +8,9 @@ import { DataModel } from "@/components/data-model"
 import { InfrastructureDashboard } from "@/components/infrastructure-dashboard"
 import { SupportDashboard } from "@/components/support-dashboard"
 import { ClientKnowledgeDashboard } from "@/components/client-knowledge-dashboard"
-import { ShieldCheck, FileText, GitPullRequest, Layers, Database, Server, Headphones, BookOpen } from "lucide-react"
+import { ShieldCheck, FileText, GitPullRequest, Layers, Database, Server, Headphones, BookOpen, LogOut } from "lucide-react"
+import { signOutAction } from "@/app/actions/auth"
 import { useEffect, useMemo, useState } from "react"
-import { supabase } from "@/lib/supabase"
 
 export default function DashboardPage() {
   const [qaData, setQaData] = useState<any>(null)
@@ -812,6 +812,12 @@ export default function DashboardPage() {
           <span className="ml-auto rounded bg-muted px-2.5 py-1 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
             {new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
           </span>
+          <form action={signOutAction}>
+            <button type="submit" className="flex items-center gap-1.5 rounded px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground">
+              <LogOut className="size-3.5" />
+              <span>Sign out</span>
+            </button>
+          </form>
         </div>
       </header>
 

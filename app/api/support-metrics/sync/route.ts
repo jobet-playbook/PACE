@@ -4,6 +4,7 @@ import { createFrontClient } from '@/lib/front-client'
 import { processSupport } from '@/lib/support-workflow'
 import { writeSupportToDb, getLastSyncedAt, mergeSupportIncremental } from '@/lib/support-metrics-db'
 import { cachePool } from '@/lib/cache-pool'
+import { isCronAuthorized } from '@/lib/cron-auth'
 
 const INCREMENTAL_MAX_AGE_MS = 23 * 60 * 60 * 1000 // 23h — beyond this, do full sync
 
@@ -18,12 +19,8 @@ const INCREMENTAL_MAX_AGE_MS = 23 * 60 * 60 * 1000 // 23h — beyond this, do fu
  */
 export async function POST(request: NextRequest) {
   // ── Auth ──────────────────────────────────────────────────────────────────
-  const expectedToken = process.env.CRON_SECRET
-  if (expectedToken) {
-    const authHeader = request.headers.get('authorization')
-    if (authHeader !== `Bearer ${expectedToken}`) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
+  if (!isCronAuthorized(request)) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
@@ -126,9 +123,7 @@ export async function POST(request: NextRequest) {
  * Returns the timestamp of the most recent support report.
  */
 export async function GET(request: NextRequest) {
-  const expectedToken = process.env.CRON_SECRET
-  const authHeader = request.headers.get('authorization')
-  if (expectedToken && authHeader === `Bearer ${expectedToken}`) {
+  if (isCronAuthorized(request)) {
     return POST(request)
   }
 
