@@ -1,10 +1,6 @@
 {
   "crons": [
     {
-      "path": "/api/qa-metrics/sync?mode=incremental",
-      "schedule": "7 * * * 1-5"
-    },
-    {
       "path": "/api/qa-metrics/sync?mode=full",
       "schedule": "7 11 * * 1-5"
     },
@@ -18,7 +14,7 @@
     },
     {
       "path": "/api/support-metrics/sync?mode=full",
-      "schedule": "37 * * * 1-5"
+      "schedule": "37 11 * * 1-5"
     }
   ]
 }
