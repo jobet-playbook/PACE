@@ -36,6 +36,32 @@ Service role only: RLS on with no policies, no grants to `anon` or `authenticate
 
 Helper functions (service role only): `pace_tz()`, `pace_status_has_stage(...)`, `pace_is_business_day(date)`, `pace_business_day_back(date, n)`, `pace_business_days(start, end)`, `pace_window(kind, as_of)`.
 
+### Metric views and functions (migration `010_pace_metric_views.sql`, AI-1289)
+
+Read-only, over the 009 tables. Views are `security_invoker`; views and functions are service role only. Soft-deleted issues drop out of every metric.
+
+| Name | Kind | Purpose |
+|------|------|---------|
+| `pace_qa_pass_includes_candidates()` | function | Switch: whether `qa_pass_candidate` statuses count as QA passes (`false` today) |
+| `pace_is_qa_pass(project, status_id, status_name)` | function | Whether a status is a QA pass, following the switch |
+| `pace_status_stages` | view | Every status seen in the data with its stage flags |
+| `pace_transitions` | view | Status transitions with `seq` (ties ordered by numeric `history_id`), stage flags and event classes |
+| `pace_status_intervals` | view | Which status each issue was in, `[entered_at, left_at)` |
+| `pace_issues` | view | Live issues with resolved epic, size bucket (`<1`, `1-3`, `4-7`, `8-12`, `13+`, `unpointed`) and owner |
+| `pace_issue_milestones` | view | Per issue: first QA entry (created_at if it started in QA), first pass after it, first and last done |
+| `pace_qa_events` | view | QA entries, passes and pushbacks; pass rows carry `pass_count` and `pace_sp` |
+| `pace_qa_credit_events` | view | Passes and pushbacks with the author's roster stint on the day of the move |
+| `pace_qa_backlog(grain, from, project, as_of)` | function | QA backlog over time per day or week, with passes and weeks of output |
+| `pace_qa_tester_passes(start, end, project)` | function | Passes, pushbacks, SP mix and Pace SP per tester (one row per roster stint) |
+| `pace_qa_team_passes(start, end, project)` | function | The same aggregates per roster team, off-roster authors under `Other` |
+| `pace_qa_wip(as_of, project)` | function | Issues in QA at `as_of` with age in business days, aging and critical flags |
+| `pace_qa_wip_by_epic(as_of, project)` | function | Epics with tickets in QA, ordered by aging count then ticket count |
+| `pace_time_to_done` | view | Per done issue: created → done, created → first QA, first QA → first pass (business days) |
+| `pace_time_to_done_summary(group_by, start, end, project)` | function | p50/p90 of those durations by type, project, priority or size |
+| `pace_qa_to_pass(start, end, project)` | function | Per issue with a pass in the window: first QA entry → that pass, with credit and Pace SP |
+| `pace_prd_ready_events` | view | First "ready for dev" move per ticket, with owner and roster status |
+| `pace_prd_ready_by_owner(start, end, project)` | function | Ready for Dev per owner and team, off-roster owners under `Other` |
+
 ### Views (Also Prefixed)
 
 | View Name | Purpose |

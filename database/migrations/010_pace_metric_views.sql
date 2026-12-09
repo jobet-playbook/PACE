@@ -6,10 +6,11 @@
 --
 --   switch:   pace_qa_pass_includes_candidates, pace_is_qa_pass
 --   base:     pace_status_stages, pace_transitions, pace_status_intervals,
---             pace_issues
---   QA:       pace_qa_events, pace_qa_backlog(), pace_qa_tester_passes(),
---             pace_qa_wip(), pace_qa_wip_by_epic(), pace_time_to_done,
---             pace_time_to_done_summary()
+--             pace_issues, pace_issue_milestones
+--   QA:       pace_qa_events, pace_qa_credit_events, pace_qa_backlog(),
+--             pace_qa_tester_passes(), pace_qa_team_passes(), pace_qa_wip(),
+--             pace_qa_wip_by_epic(), pace_time_to_done,
+--             pace_time_to_done_summary(), pace_qa_to_pass()
 --   Product:  pace_prd_ready_events, pace_prd_ready_by_owner()
 --
 -- Conventions (same as 009):
@@ -22,6 +23,17 @@
 --     out of every metric. Lookups of a parent or epic by key (for names and
 --     epic resolution) are not filtered.
 --   * Local dates use pace_tz(); no time zone is hard-coded here.
+--   * Transitions with the same changed_at are ordered by history_id as a
+--     number (Jira ids are numeric strings): changed_at, length(history_id),
+--     history_id. pace_transitions.seq carries that order; everything else
+--     orders by seq.
+--   * Issue type and priority are grouped case- and space-insensitively
+--     (initcap(lower(btrim(x)))), so "Critical bug" and "Critical Bug" merge.
+--   * Roster fields (name, team, role) come from the pace_people stint active
+--     on the local date of each event. People not on the roster are grouped
+--     under 'Other' in team and owner rollups (plan §5.4), never dropped.
+--   * pace_business_days() (009) is called per row; it is fine at current
+--     volumes and is not tuned here.
 --   * Story points NULL stay NULL. Every SP total comes with an unpointed
 --     count, and SP shares are taken over pointed tickets only.
 --   * Views are security_invoker and functions are SECURITY INVOKER, so RLS
@@ -45,6 +57,8 @@
 drop view if exists
   public.pace_prd_ready_events,
   public.pace_time_to_done,
+  public.pace_issue_milestones,
+  public.pace_qa_credit_events,
   public.pace_qa_events,
   public.pace_issues,
   public.pace_status_intervals,
@@ -53,9 +67,11 @@ drop view if exists
   cascade;
 
 drop function if exists public.pace_prd_ready_by_owner(timestamptz, timestamptz, text);
+drop function if exists public.pace_qa_to_pass(timestamptz, timestamptz, text);
 drop function if exists public.pace_time_to_done_summary(text, timestamptz, timestamptz, text);
 drop function if exists public.pace_qa_wip_by_epic(timestamptz, text);
 drop function if exists public.pace_qa_wip(timestamptz, text);
+drop function if exists public.pace_qa_team_passes(timestamptz, timestamptz, text);
 drop function if exists public.pace_qa_tester_passes(timestamptz, timestamptz, text);
 drop function if exists public.pace_qa_backlog(text, date, text, timestamptz);
 drop function if exists public.pace_is_qa_pass(text, text, text);
@@ -179,10 +195,10 @@ left join ss ts
   on ts.project_key = i.project_key
  and coalesce(ts.status_id, '') = coalesce(t.to_status_id, '')
  and coalesce(ts.status_name, '') = coalesce(t.to_status, '')
-window w as (partition by t.issue_key order by t.changed_at, t.history_id);
+window w as (partition by t.issue_key order by t.changed_at, length(t.history_id), t.history_id);
 
 comment on view public.pace_transitions is
-  'pace_jira_status_transitions of live issues with seq per issue, stage flags of both sides and event classes (is_qa_entry, is_qa_pass, is_qa_pushback, is_done_entry).';
+  'pace_jira_status_transitions of live issues with seq per issue (changed_at, then history_id as a number), stage flags of both sides and event classes (is_qa_entry, is_qa_pass, is_qa_pushback, is_done_entry).';
 
 
 -- ----------------------------------------------------------------------------
@@ -226,8 +242,10 @@ comment on view public.pace_status_intervals is
 --              ingested); else (parent_issue_type NULL, rows ingested before
 --              it existed) the old guess: parent_key when the parent is an
 --              Epic or not ingested, else the parent's epic.
---   size_bucket (story points): NULL -> 'unpointed'; <= 3 -> '1-3';
---              < 8 -> '5'; < 13 -> '8'; >= 13 -> '13+'.
+--   size_bucket (story points, by floor(SP), so a fraction goes to the
+--              bucket of its whole part): NULL -> 'unpointed'; [0, 1) -> '<1';
+--              [1, 4) -> '1-3'; [4, 8) -> '4-7'; [8, 13) -> '8-12';
+--              >= 13 -> '13+'.
 --   owner    : pace_owner_overrides first, else the Jira creator.
 create view public.pace_issues with (security_invoker = true) as
 select i.issue_key,
@@ -239,9 +257,10 @@ select i.issue_key,
        i.status_id,
        i.story_points,
        case when i.story_points is null then 'unpointed'
-            when i.story_points <= 3   then '1-3'
-            when i.story_points < 8    then '5'
-            when i.story_points < 13   then '8'
+            when i.story_points < 1    then '<1'
+            when i.story_points < 4    then '1-3'
+            when i.story_points < 8    then '4-7'
+            when i.story_points < 13   then '8-12'
             else '13+' end                                          as size_bucket,
        i.created_at,
        i.resolution_date,
@@ -275,29 +294,79 @@ comment on view public.pace_issues is
 -- ----------------------------------------------------------------------------
 -- pace_qa_events: QA entries, passes and pushbacks, one row per transition
 -- ----------------------------------------------------------------------------
+-- Pace SP (plan §6 T): on pass rows, pass_count = pushbacks + 1 and
+-- pace_sp = story_points / pass_count (rounded to 4 decimals; NULL when
+-- unpointed). The pushbacks counted are those of the same QA cycle: after the
+-- ticket's previous pass (if any) and before this one. A ticket that passes,
+-- comes back and passes again starts its second count at 1.
 create view public.pace_qa_events with (security_invoker = true) as
-select t.issue_key,
-       t.project_key,
+with ev as (
+  select t.*,
+         case when t.is_qa_entry    then 'entry'
+              when t.is_qa_pass     then 'pass'
+              when t.is_qa_pushback then 'pushback' end               as event,
+         count(*) filter (where t.is_qa_pass) over (
+           partition by t.issue_key order by t.seq
+           rows between unbounded preceding and 1 preceding)          as passes_before
+  from public.pace_transitions t
+  where t.is_qa_entry or t.is_qa_pass or t.is_qa_pushback
+),
+cyc as (
+  select ev.*,
+         count(*) filter (where ev.is_qa_pushback) over (
+           partition by ev.issue_key, ev.passes_before order by ev.seq) as cycle_pushbacks
+  from ev
+)
+select c.issue_key,
+       c.project_key,
+       c.seq,
        pi.issue_type,
        pi.priority,
        pi.story_points,
        pi.size_bucket,
        pi.epic_key,
        pi.epic_name,
-       case when t.is_qa_entry    then 'entry'
-            when t.is_qa_pass     then 'pass'
-            when t.is_qa_pushback then 'pushback' end               as event,
-       t.changed_at,
-       t.author_account_id,
-       t.author_display_name,
-       t.from_status,
-       t.to_status
-from public.pace_transitions t
-join public.pace_issues pi on pi.issue_key = t.issue_key
-where t.is_qa_entry or t.is_qa_pass or t.is_qa_pushback;
+       c.event,
+       c.changed_at,
+       c.author_account_id,
+       c.author_display_name,
+       c.from_status,
+       c.to_status,
+       case when c.event = 'pass' then (c.cycle_pushbacks + 1)::integer end  as pass_count,
+       case when c.event = 'pass'
+            then round(pi.story_points / (c.cycle_pushbacks + 1), 4) end     as pace_sp
+from cyc c
+join public.pace_issues pi on pi.issue_key = c.issue_key;
 
 comment on view public.pace_qa_events is
-  'QA events: entry (non-QA -> QA), pass (QA -> pass status, see pace_is_qa_pass), pushback (QA -> dev). Credit = author_account_id.';
+  'QA events: entry (non-QA -> QA), pass (QA -> pass status, see pace_is_qa_pass), pushback (QA -> dev). Credit = author_account_id. Pass rows carry pass_count (pushbacks in the cycle + 1) and pace_sp = SP / pass_count.';
+
+
+-- ----------------------------------------------------------------------------
+-- pace_qa_credit_events: passes and pushbacks with the author's roster stint
+-- ----------------------------------------------------------------------------
+-- The stint is resolved per event (the one active on the local date of the
+-- move), as for Product owners. on_roster = false when there is none.
+create view public.pace_qa_credit_events with (security_invoker = true) as
+select e.*,
+       pp.id is not null  as on_roster,
+       pp.display_name    as roster_display_name,
+       pp.team            as roster_team,
+       pp.role            as roster_role
+from public.pace_qa_events e
+left join lateral (
+  select p.id, p.display_name, p.team, p.role
+  from public.pace_people p
+  where p.jira_account_id = e.author_account_id
+    and (p.active_from is null or p.active_from <= (e.changed_at at time zone public.pace_tz())::date)
+    and (p.active_to   is null or p.active_to   >  (e.changed_at at time zone public.pace_tz())::date)
+  order by p.active_from desc nulls last
+  limit 1
+) pp on true
+where e.event in ('pass', 'pushback');
+
+comment on view public.pace_qa_credit_events is
+  'QA passes and pushbacks with the author''s pace_people stint on the day of the move (on_roster, roster_display_name, roster_team, roster_role).';
 
 
 -- ----------------------------------------------------------------------------
@@ -407,10 +476,13 @@ $$;
 -- pace_qa_tester_passes(start, end, project): passes and size mix per tester
 -- ----------------------------------------------------------------------------
 -- Credit = author of the pass (or pushback) move. Roster fields come from the
--- pace_people stint active on the local date of the author's last event in range;
--- authors not on the roster keep their Jira display name, on_roster = false.
--- share_sp_ge8 / share_sp_ge13 are over pointed passes; unpointed passes are
--- counted separately.
+-- stint active on each event's local date (pace_qa_credit_events), so a
+-- tester whose stint changes inside the window (new team, or off the roster)
+-- gets one row per stint: rows are keyed by author + display name + team +
+-- role. Authors not on the roster keep their Jira display name, on_roster =
+-- false. share_sp_ge8 / share_sp_ge13 are over pointed passes; unpointed
+-- passes are counted separately. pace_sp = sum of the passes' pace_sp
+-- (unpointed passes add nothing).
 create function public.pace_qa_tester_passes(
   p_start        timestamptz,
   p_end          timestamptz,
@@ -430,7 +502,8 @@ returns table (
   passes_sp_ge8      integer,
   share_sp_ge8       numeric,
   passes_sp_ge13     integer,
-  share_sp_ge13      numeric
+  share_sp_ge13      numeric,
+  pace_sp            numeric
 )
 language sql
 stable
@@ -438,46 +511,84 @@ set search_path = ''
 as $$
   with a as (
     select e.author_account_id,
-           max(e.author_display_name)                                                   as jira_name,
-           max(e.changed_at)                                                            as last_at,
+           coalesce(e.roster_display_name, max(e.author_display_name))                  as name,
+           e.roster_team,
+           e.roster_role,
+           e.on_roster,
            (count(*) filter (where e.event = 'pass'))::integer                          as passes,
            (count(*) filter (where e.event = 'pushback'))::integer                      as pushbacks,
            sum(e.story_points) filter (where e.event = 'pass')                          as pass_sp,
            (count(*) filter (where e.event = 'pass' and e.story_points is not null))::integer as pointed,
            (count(*) filter (where e.event = 'pass' and e.story_points is null))::integer     as unpointed,
            (count(*) filter (where e.event = 'pass' and e.story_points >= 8))::integer        as ge8,
-           (count(*) filter (where e.event = 'pass' and e.story_points >= 13))::integer       as ge13
-    from public.pace_qa_events e
-    where e.event in ('pass', 'pushback')
-      and e.changed_at >= p_start and e.changed_at < p_end
+           (count(*) filter (where e.event = 'pass' and e.story_points >= 13))::integer       as ge13,
+           sum(e.pace_sp)                                                               as pace_sp
+    from public.pace_qa_credit_events e
+    where e.changed_at >= p_start and e.changed_at < p_end
       and (p_project_key is null or e.project_key = p_project_key)
-    group by e.author_account_id
+    group by e.author_account_id, e.roster_display_name, e.roster_team, e.roster_role, e.on_roster
   )
-  select a.author_account_id,
-         coalesce(pp.display_name, a.jira_name),
-         pp.team,
-         pp.role,
-         pp.id is not null,
-         a.passes,
-         a.pushbacks,
-         a.pass_sp,
-         a.pointed,
-         a.unpointed,
-         a.ge8,
-         round(a.ge8::numeric / nullif(a.pointed, 0), 4),
-         a.ge13,
-         round(a.ge13::numeric / nullif(a.pointed, 0), 4)
+  select a.author_account_id, a.name, a.roster_team, a.roster_role, a.on_roster,
+         a.passes, a.pushbacks, a.pass_sp, a.pointed, a.unpointed,
+         a.ge8,  round(a.ge8::numeric  / nullif(a.pointed, 0), 4),
+         a.ge13, round(a.ge13::numeric / nullif(a.pointed, 0), 4),
+         a.pace_sp
   from a
-  left join lateral (
-    select p.id, p.display_name, p.team, p.role
-    from public.pace_people p
-    where p.jira_account_id = a.author_account_id
-      and (p.active_from is null or p.active_from <= (a.last_at at time zone public.pace_tz())::date)
-      and (p.active_to   is null or p.active_to   >  (a.last_at at time zone public.pace_tz())::date)
-    order by p.active_from desc nulls last
-    limit 1
-  ) pp on true
-  order by a.passes desc, 2
+  order by a.passes desc, a.name, a.roster_team nulls last
+$$;
+
+
+-- ----------------------------------------------------------------------------
+-- pace_qa_team_passes(start, end, project): the same aggregates per team
+-- ----------------------------------------------------------------------------
+-- Team = pace_people.team of the stint active on each event's day; authors
+-- not on the roster (or on it with no team) are grouped under 'Other'.
+-- testers = distinct authors with a pass or pushback in the team.
+create function public.pace_qa_team_passes(
+  p_start        timestamptz,
+  p_end          timestamptz,
+  p_project_key  text default null
+)
+returns table (
+  team               text,
+  testers            integer,
+  passes             integer,
+  pushbacks          integer,
+  pass_sp            numeric,
+  pointed_passes     integer,
+  unpointed_passes   integer,
+  passes_sp_ge8      integer,
+  share_sp_ge8       numeric,
+  passes_sp_ge13     integer,
+  share_sp_ge13      numeric,
+  pace_sp            numeric
+)
+language sql
+stable
+set search_path = ''
+as $$
+  with a as (
+    select coalesce(e.roster_team, 'Other')                                             as team,
+           (count(distinct e.author_account_id))::integer                               as testers,
+           (count(*) filter (where e.event = 'pass'))::integer                          as passes,
+           (count(*) filter (where e.event = 'pushback'))::integer                      as pushbacks,
+           sum(e.story_points) filter (where e.event = 'pass')                          as pass_sp,
+           (count(*) filter (where e.event = 'pass' and e.story_points is not null))::integer as pointed,
+           (count(*) filter (where e.event = 'pass' and e.story_points is null))::integer     as unpointed,
+           (count(*) filter (where e.event = 'pass' and e.story_points >= 8))::integer        as ge8,
+           (count(*) filter (where e.event = 'pass' and e.story_points >= 13))::integer       as ge13,
+           sum(e.pace_sp)                                                               as pace_sp
+    from public.pace_qa_credit_events e
+    where e.changed_at >= p_start and e.changed_at < p_end
+      and (p_project_key is null or e.project_key = p_project_key)
+    group by 1
+  )
+  select a.team, a.testers, a.passes, a.pushbacks, a.pass_sp, a.pointed, a.unpointed,
+         a.ge8,  round(a.ge8::numeric  / nullif(a.pointed, 0), 4),
+         a.ge13, round(a.ge13::numeric / nullif(a.pointed, 0), 4),
+         a.pace_sp
+  from a
+  order by a.team = 'Other', a.passes desc, a.team
 $$;
 
 
@@ -545,7 +656,10 @@ $$;
 -- pace_qa_wip_by_epic(as_of, project): epics with the most tickets in QA
 -- ----------------------------------------------------------------------------
 -- Issues without an epic are grouped as epic_key NULL, epic_name 'No epic'.
--- sp_total ignores unpointed tickets (NULL when none is pointed).
+-- aging_count = tickets in QA for at least 3 business days (pace_qa_wip
+-- is_aging). Ordered by aging_count, then tickets_in_qa, so the epics most
+-- stuck in QA come first. sp_total ignores unpointed tickets (NULL when none
+-- is pointed).
 create function public.pace_qa_wip_by_epic(
   p_as_of        timestamptz default now(),
   p_project_key  text        default null
@@ -554,6 +668,7 @@ returns table (
   epic_key                  text,
   epic_name                 text,
   tickets_in_qa             integer,
+  aging_count               integer,
   sp_total                  numeric,
   unpointed                 integer,
   oldest_age_business_days  numeric
@@ -565,31 +680,61 @@ as $$
   select w.epic_key,
          case when w.epic_key is null then 'No epic' else coalesce(max(w.epic_name), w.epic_key) end,
          count(*)::integer,
+         (count(*) filter (where w.is_aging))::integer,
          sum(w.story_points),
          (count(*) filter (where w.story_points is null))::integer,
          max(w.age_business_days)
   from public.pace_qa_wip(p_as_of, p_project_key) w
   group by w.epic_key
-  order by 3 desc, 6 desc, 1 nulls last
+  order by 4 desc, 3 desc, 7 desc, 1 nulls last
 $$;
+
+
+-- ----------------------------------------------------------------------------
+-- pace_issue_milestones: first QA entry, first pass and done per issue
+-- ----------------------------------------------------------------------------
+-- One row per live issue with at least one transition.
+--   first_qa_at    created_at when the issue was already in QA at its first
+--                  recorded state (seq 0 interval; started_in_qa), else the
+--                  first non-QA -> QA move
+--   first_pass_at  first QA pass at or after first_qa_at, so it can never
+--                  come before the QA entry it closes
+--   done_at        first entry into a done status (last_done_at = latest)
+create view public.pace_issue_milestones with (security_invoker = true) as
+with tr as materialized (
+  select t.issue_key, t.changed_at, t.is_qa_pass, t.is_done_entry,
+         bool_or(t.seq = 1 and t.from_qa) over w                      as started_in_qa,
+         case when bool_or(t.seq = 1 and t.from_qa) over w then i.created_at
+              else min(t.changed_at) filter (where t.is_qa_entry) over w end as first_qa_at
+  from public.pace_transitions t
+  join public.pace_jira_issues i on i.issue_key = t.issue_key
+  window w as (partition by t.issue_key)
+)
+select tr.issue_key,
+       bool_or(tr.started_in_qa)                                                      as started_in_qa,
+       min(tr.first_qa_at)                                                            as first_qa_at,
+       min(tr.changed_at) filter (where tr.is_qa_pass and tr.changed_at >= tr.first_qa_at) as first_pass_at,
+       min(tr.changed_at) filter (where tr.is_done_entry)                             as done_at,
+       max(tr.changed_at) filter (where tr.is_done_entry)                             as last_done_at
+from tr
+group by tr.issue_key;
+
+comment on view public.pace_issue_milestones is
+  'Per live issue: first QA entry (created_at when it started in QA), first QA pass at or after it, first and last done entry.';
 
 
 -- ----------------------------------------------------------------------------
 -- pace_time_to_done: one row per issue that reached a done status
 -- ----------------------------------------------------------------------------
---   done_at          first entry into a done status (last_done_at = latest)
---   created_to_done  business days created_at -> done_at
---   qa_to_pass       business days first QA entry -> first QA pass
+-- Business days (pace_tz()), from pace_issue_milestones:
+--   created_to_done  created_at -> done_at
+--   to_qa            created_at -> first_qa_at (plan §6 T To-QA; 0 when the
+--                    issue started in QA)
+--   qa_to_pass       first_qa_at -> first_pass_at
+-- A duration whose end comes before its start (bad source data) is NULL,
+-- never negative. For QA-to-pass against the pass inside a window, use
+-- pace_qa_to_pass().
 create view public.pace_time_to_done with (security_invoker = true) as
-with m as (
-  select t.issue_key,
-         min(t.changed_at) filter (where t.is_done_entry) as done_at,
-         max(t.changed_at) filter (where t.is_done_entry) as last_done_at,
-         min(t.changed_at) filter (where t.is_qa_entry)   as first_qa_at,
-         min(t.changed_at) filter (where t.is_qa_pass)    as first_pass_at
-  from public.pace_transitions t
-  group by t.issue_key
-)
 select pi.issue_key,
        pi.project_key,
        pi.issue_type,
@@ -598,26 +743,34 @@ select pi.issue_key,
        pi.size_bucket,
        pi.epic_key,
        pi.created_at,
+       m.started_in_qa,
        m.first_qa_at,
        m.first_pass_at,
        m.done_at,
        m.last_done_at,
-       public.pace_business_days(pi.created_at, m.done_at)        as created_to_done_business_days,
-       public.pace_business_days(m.first_qa_at, m.first_pass_at)  as qa_to_pass_business_days
-from m
+       case when m.done_at >= pi.created_at
+            then public.pace_business_days(pi.created_at, m.done_at) end      as created_to_done_business_days,
+       case when m.first_qa_at >= pi.created_at
+            then public.pace_business_days(pi.created_at, m.first_qa_at) end  as to_qa_business_days,
+       case when m.first_pass_at >= m.first_qa_at
+            then public.pace_business_days(m.first_qa_at, m.first_pass_at) end as qa_to_pass_business_days
+from public.pace_issue_milestones m
 join public.pace_issues pi on pi.issue_key = m.issue_key
 where m.done_at is not null;
 
 comment on view public.pace_time_to_done is
-  'Issues that reached done: created -> first done and first QA entry -> first QA pass, in business days (pace_tz()).';
+  'Issues that reached done: created -> first done, created -> first QA entry, first QA entry -> first QA pass, in business days (pace_tz()). Negative durations are NULL.';
 
 
 -- ----------------------------------------------------------------------------
 -- pace_time_to_done_summary(group_by, start, end, project)
 -- ----------------------------------------------------------------------------
--- group_by: 'type' | 'project' | 'priority' | 'size' (size buckets 1-3, 5,
--- 8, 13+, unpointed). Filters on done_at in [start, end) when given.
--- Percentiles are continuous (percentile_cont), rounded to 2 decimals.
+-- group_by: 'type' | 'project' | 'priority' | 'size' (size buckets <1, 1-3,
+-- 4-7, 8-12, 13+, unpointed, returned in that order). Type and priority are
+-- normalised with initcap(lower(btrim(x))), so "Critical bug" and
+-- "Critical Bug" are one group. Filters on done_at in [start, end) when
+-- given. Percentiles are continuous (percentile_cont), rounded to 2
+-- decimals; *_measured_count = rows with that duration.
 create function public.pace_time_to_done_summary(
   p_group_by     text,
   p_start        timestamptz default null,
@@ -629,6 +782,9 @@ returns table (
   done_count           integer,
   created_to_done_p50  numeric,
   created_to_done_p90  numeric,
+  to_qa_measured_count integer,
+  to_qa_p50            numeric,
+  to_qa_p90            numeric,
   qa_measured_count    integer,
   qa_to_pass_p50       numeric,
   qa_to_pass_p90       numeric
@@ -651,22 +807,83 @@ begin
          count(*)::integer,
          round((percentile_cont(0.5) within group (order by d.created_to_done_business_days))::numeric, 2),
          round((percentile_cont(0.9) within group (order by d.created_to_done_business_days))::numeric, 2),
+         count(d.to_qa_business_days)::integer,
+         round((percentile_cont(0.5) within group (order by d.to_qa_business_days))::numeric, 2),
+         round((percentile_cont(0.9) within group (order by d.to_qa_business_days))::numeric, 2),
          count(d.qa_to_pass_business_days)::integer,
          round((percentile_cont(0.5) within group (order by d.qa_to_pass_business_days))::numeric, 2),
          round((percentile_cont(0.9) within group (order by d.qa_to_pass_business_days))::numeric, 2)
   from public.pace_time_to_done d
   cross join lateral (
-    select coalesce(case g when 'type'     then d.issue_type
+    select coalesce(case g when 'type'     then initcap(lower(nullif(btrim(d.issue_type), '')))
                            when 'project'  then d.project_key
-                           when 'priority' then d.priority
+                           when 'priority' then initcap(lower(nullif(btrim(d.priority), '')))
                            when 'size'     then d.size_bucket end, '(none)') as key
   ) k
   where (p_start is null or d.done_at >= p_start)
     and (p_end   is null or d.done_at <  p_end)
     and (p_project_key is null or d.project_key = p_project_key)
   group by k.key
-  order by k.key;
+  order by array_position(array['<1', '1-3', '4-7', '8-12', '13+', 'unpointed'], k.key) nulls first, k.key;
 end
+$$;
+
+
+-- ----------------------------------------------------------------------------
+-- pace_qa_to_pass(start, end, project): QA-to-pass for passes in a window
+-- ----------------------------------------------------------------------------
+-- Plan §6 T: QA-to-pass = first QA entry -> the pass move in the window, not
+-- the ticket's latest pass. One row per issue with a QA pass in
+-- [start, end): pass_at is its first pass in the window (at or after
+-- first_qa_at, as in pace_issue_milestones), with the pass's credit,
+-- pass_count and pace_sp. Durations in business days; negative -> NULL.
+create function public.pace_qa_to_pass(
+  p_start        timestamptz,
+  p_end          timestamptz,
+  p_project_key  text default null
+)
+returns table (
+  issue_key                 text,
+  project_key               text,
+  issue_type                text,
+  priority                  text,
+  story_points              numeric,
+  size_bucket               text,
+  epic_key                  text,
+  created_at                timestamptz,
+  first_qa_at               timestamptz,
+  pass_at                   timestamptz,
+  passed_by_account_id      text,
+  pass_count                integer,
+  pace_sp                   numeric,
+  to_qa_business_days       numeric,
+  qa_to_pass_business_days  numeric
+)
+language sql
+stable
+set search_path = ''
+as $$
+  with p as (
+    select distinct on (e.issue_key)
+           e.issue_key, e.project_key, e.issue_type, e.priority, e.story_points, e.size_bucket,
+           e.epic_key, e.changed_at, e.author_account_id, e.pass_count, e.pace_sp, m.first_qa_at
+    from public.pace_qa_events e
+    join public.pace_issue_milestones m on m.issue_key = e.issue_key
+    where e.event = 'pass'
+      and e.changed_at >= p_start and e.changed_at < p_end
+      and e.changed_at >= m.first_qa_at
+      and (p_project_key is null or e.project_key = p_project_key)
+    order by e.issue_key, e.seq
+  )
+  select p.issue_key, p.project_key, p.issue_type, p.priority, p.story_points, p.size_bucket,
+         p.epic_key, i.created_at, p.first_qa_at, p.changed_at, p.author_account_id,
+         p.pass_count, p.pace_sp,
+         case when p.first_qa_at >= i.created_at
+              then public.pace_business_days(i.created_at, p.first_qa_at) end,
+         public.pace_business_days(p.first_qa_at, p.changed_at)
+  from p
+  join public.pace_jira_issues i on i.issue_key = p.issue_key
+  order by p.issue_key
 $$;
 
 
@@ -684,7 +901,8 @@ $$;
 --     In Progress do not count. Elaboration -> In Progress on APP meets both
 --     conditions and is one row, labelled dev_entry.
 -- Only the first ready move per ticket counts (a ticket is never counted in
--- two windows, plan §3). Owner = pace_owner_overrides, else creator; roster
+-- two windows, plan §3). That makes it "once ever", stricter than plan §6
+-- P's "once per window"; pending sign-off with the 9/25 reconciliation. Owner = pace_owner_overrides, else creator; roster
 -- fields come from the pace_people stint active on the local ready date, and
 -- owner_active = false when there is none.
 create view public.pace_prd_ready_events with (security_invoker = true) as
@@ -696,7 +914,7 @@ with ev as (
          t.to_status,
          case when t.to_dev and not t.from_downstream then 'dev_entry'
               else 'elaboration_to_ready' end                        as rule,
-         row_number() over (partition by t.issue_key order by t.changed_at, t.seq) as rn
+         row_number() over (partition by t.issue_key order by t.seq)  as rn
   from public.pace_transitions t
   where t.to_ready_candidate
     and (t.from_elaboration or (t.to_dev and not t.from_downstream))
@@ -737,9 +955,11 @@ comment on view public.pace_prd_ready_events is
 -- ----------------------------------------------------------------------------
 -- pace_prd_ready_by_owner(start, end, project): Ready for Dev per owner
 -- ----------------------------------------------------------------------------
--- Counts tickets whose first ready move is in [start, end), credited to
--- owners active on the roster that day. Others are left out here but stay
--- visible in pace_prd_ready_events (owner_active = false).
+-- Counts tickets whose first ready move is in [start, end). Owners on the
+-- roster that day are credited by name and team (one row per stint, so a
+-- team change inside the window splits the owner). Owners not on the roster
+-- are grouped into one row, owner_account_id NULL and display_name 'Other'
+-- (plan §5.4), listed last.
 create function public.pace_prd_ready_by_owner(
   p_start        timestamptz,
   p_end          timestamptz,
@@ -761,9 +981,16 @@ language sql
 stable
 set search_path = ''
 as $$
-  select e.owner_account_id,
-         max(e.owner_display_name),
-         max(e.owner_team),
+  with e as (
+    select case when x.owner_active then x.owner_account_id end           as owner_account_id,
+           case when x.owner_active then x.owner_display_name else 'Other' end as display_name,
+           case when x.owner_active then x.owner_team end                 as team,
+           x.is_story, x.story_points
+    from public.pace_prd_ready_events x
+    where x.ready_at >= p_start and x.ready_at < p_end
+      and (p_project_key is null or x.project_key = p_project_key)
+  )
+  select e.owner_account_id, e.display_name, e.team,
          count(*)::integer,
          (count(*) filter (where e.is_story))::integer,
          (count(*) filter (where not e.is_story))::integer,
@@ -771,12 +998,9 @@ as $$
          sum(e.story_points) filter (where e.is_story),
          sum(e.story_points) filter (where not e.is_story),
          (count(*) filter (where e.story_points is null))::integer
-  from public.pace_prd_ready_events e
-  where e.owner_active
-    and e.ready_at >= p_start and e.ready_at < p_end
-    and (p_project_key is null or e.project_key = p_project_key)
-  group by e.owner_account_id
-  order by 4 desc, 2
+  from e
+  group by e.owner_account_id, e.display_name, e.team
+  order by e.owner_account_id is null, 4 desc, 2, 3
 $$;
 
 
@@ -792,7 +1016,8 @@ declare
 begin
   foreach v in array array[
     'pace_status_stages', 'pace_transitions', 'pace_status_intervals', 'pace_issues',
-    'pace_qa_events', 'pace_time_to_done', 'pace_prd_ready_events'
+    'pace_qa_events', 'pace_qa_credit_events', 'pace_issue_milestones',
+    'pace_time_to_done', 'pace_prd_ready_events'
   ] loop
     execute format('revoke all on public.%I from public', v);
     if exists (select 1 from pg_roles where rolname = 'anon') then
@@ -811,6 +1036,8 @@ begin
     'public.pace_is_qa_pass(text, text, text)',
     'public.pace_qa_backlog(text, date, text, timestamptz)',
     'public.pace_qa_tester_passes(timestamptz, timestamptz, text)',
+    'public.pace_qa_team_passes(timestamptz, timestamptz, text)',
+    'public.pace_qa_to_pass(timestamptz, timestamptz, text)',
     'public.pace_qa_wip(timestamptz, text)',
     'public.pace_qa_wip_by_epic(timestamptz, text)',
     'public.pace_time_to_done_summary(text, timestamptz, timestamptz, text)',

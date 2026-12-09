@@ -21,7 +21,10 @@
  *   PBSCR-30..32                       epic resolution via parent_issue_type
  *
  * Soft deletes are checked by setting deleted_at on PBSCR-1, PBSCR-2 and
- * PBSCR-20, then restoring them.
+ * PBSCR-20, then restoring them. Edge cases (same-timestamp moves, issues
+ * that start in QA, repeat passes, odd story points, type/priority spelling,
+ * roster stint changes) use temporary issues PBSCR-40.. or a rolled-back
+ * transaction, so the shared fixtures above stay as they are.
  */
 import { PGlite } from '@electric-sql/pglite'
 import { btree_gist } from '@electric-sql/pglite/contrib/btree_gist'
@@ -39,12 +42,16 @@ const VIEWS = [
   'pace_status_intervals',
   'pace_issues',
   'pace_qa_events',
+  'pace_qa_credit_events',
+  'pace_issue_milestones',
   'pace_time_to_done',
   'pace_prd_ready_events',
 ]
 const FUNCTION_CALLS = [
   `select * from public.pace_qa_backlog('day', '2026-03-02', null, '2026-03-14 12:00 America/New_York')`,
   `select * from public.pace_qa_tester_passes('2026-03-01', '2026-04-01')`,
+  `select * from public.pace_qa_team_passes('2026-03-01', '2026-04-01')`,
+  `select * from public.pace_qa_to_pass('2026-03-01', '2026-04-01')`,
   `select * from public.pace_qa_wip('2026-03-10 12:00 America/New_York')`,
   `select * from public.pace_qa_wip_by_epic('2026-03-10 12:00 America/New_York')`,
   `select * from public.pace_time_to_done_summary('project')`,
@@ -114,6 +121,26 @@ function issueSql(i: Issue, moves: Move[]) {
       values (${lit(i.key)}, 'h${idx + 1}', '${ny(at)}', ${lit(author)}, ${lit(author + ' (jira)')}, ${lit(from)}, ${lit(to)});\n`
   })
   return out
+}
+
+/** Insert temporary issues, run fn, then delete them (transitions cascade). */
+async function withIssues(db: PGlite, sql: string, keys: string[], fn: () => Promise<void>) {
+  await db.exec(sql)
+  try {
+    await fn()
+  } finally {
+    await db.query('delete from public.pace_jira_issues where issue_key = any($1)', [keys])
+  }
+}
+
+/** Run fn inside a transaction that is always rolled back. */
+async function rolledBack(db: PGlite, fn: () => Promise<void>) {
+  await db.exec('begin')
+  try {
+    await fn()
+  } finally {
+    await db.exec('rollback')
+  }
 }
 
 const QA = 'Quality Assurance'
@@ -264,13 +291,31 @@ async function main() {
     assert.equal(by['PBSCR-1'].epic_name, 'Checkout revamp')
     assert.equal(by['PBSCR-3'].epic_key, 'PBSCR-100')
     assert.equal(by['PBSCR-2'].epic_key, null)
-    assert.equal(by['PBSCR-1'].size_bucket, '5')
+    assert.equal(by['PBSCR-1'].size_bucket, '4-7')
     assert.equal(by['PBSCR-2'].size_bucket, 'unpointed')
-    assert.equal(by['PBSCR-3'].size_bucket, '8')
+    assert.equal(by['PBSCR-3'].size_bucket, '8-12')
     assert.equal(by['PBSCR-4'].size_bucket, '13+')
     assert.equal(by['APP-1'].size_bucket, '1-3')
     assert.equal(by['PBSCR-23'].owner_account_id, 'pm-eve')
     assert.equal(by['PBSCR-23'].owner_source, 'override')
+  })
+
+  await check('size buckets follow floor(SP): 0 and fractions below 1 are <1, labels match ranges', async () => {
+    const sps: [string, number][] = [['PBSCR-44', 0], ['PBSCR-45', 0.5], ['PBSCR-46', 3.5], ['PBSCR-47', 7], ['PBSCR-48', 12.5]]
+    await withIssues(
+      db,
+      sps.map(([key, sp]) => issueSql({ key, type: 'Story', sp, created: '2026-03-02 09:00' }, [])).join('\n'),
+      sps.map(([k]) => k),
+      async () => {
+        const r = await rows(db, `select issue_key, size_bucket from public.pace_issues where issue_key = any($1) order by 1`, [
+          sps.map(([k]) => k),
+        ])
+        assert.deepEqual(
+          r.map((x) => [x.issue_key, x.size_bucket]),
+          [['PBSCR-44', '<1'], ['PBSCR-45', '<1'], ['PBSCR-46', '1-3'], ['PBSCR-47', '4-7'], ['PBSCR-48', '8-12']],
+        )
+      },
+    )
   })
 
   await check('pace_issues: parent_issue_type decides the epic', async () => {
@@ -300,6 +345,29 @@ async function main() {
     assert.equal(r[1].left_at, null)
   })
 
+  await check('same changed_at: history_id orders as a number (h9 before h10)', async () => {
+    await withIssues(
+      db,
+      `${issueSql({ key: 'PBSCR-41', type: 'Story', sp: 2, created: '2026-03-02 09:00' }, [])}
+       update public.pace_jira_issues set status = 'Push Staging' where issue_key = 'PBSCR-41';
+       insert into public.pace_jira_status_transitions (issue_key, history_id, changed_at, author_account_id, from_status, to_status)
+       values ('PBSCR-41', '10', '${ny('2026-03-03 10:00')}', 'qa-ana', '${QA}', 'Push Staging'),
+              ('PBSCR-41', '9',  '${ny('2026-03-03 10:00')}', 'dev-x', 'Open', '${QA}');`,
+      ['PBSCR-41'],
+      async () => {
+        const t = await rows(db, `select seq, history_id from public.pace_transitions where issue_key = 'PBSCR-41' order by seq`)
+        assert.deepEqual(t.map((x) => [num(x.seq), x.history_id]), [[1, '9'], [2, '10']])
+        const iv = await rows(
+          db,
+          `select status_name, left_at from public.pace_status_intervals where issue_key = 'PBSCR-41' order by seq desc limit 1`,
+        )
+        assert.deepEqual([iv[0].status_name, iv[0].left_at], ['Push Staging', null])
+        const ev = await rows(db, `select event, pass_count from public.pace_qa_events where issue_key = 'PBSCR-41' order by seq`)
+        assert.deepEqual(ev.map((x) => [x.event, x.pass_count]), [['entry', null], ['pass', 1]])
+      },
+    )
+  })
+
   console.log('\nQA events')
 
   await check('bouncing ticket PBSCR-1: two entries, one pushback (Ana), one pass (Ben)', async () => {
@@ -310,6 +378,37 @@ async function main() {
     assert.deepEqual(
       r.map((x) => `${x.event}:${x.author_account_id}`),
       ['entry:dev-x', 'pushback:qa-ana', 'entry:dev-x', 'pass:qa-ben'],
+    )
+  })
+
+  await check('Pace SP: pass_count = pushbacks in the cycle + 1, pace_sp = SP / pass_count', async () => {
+    const r = await rows(db, `select pass_count, pace_sp from public.pace_qa_events where issue_key = 'PBSCR-1' and event = 'pass'`)
+    assert.deepEqual([r[0].pass_count, num(r[0].pace_sp)], [2, 2.5])
+    const unp = await rows(db, `select pass_count, pace_sp from public.pace_qa_events where issue_key = 'PBSCR-5' and event = 'pass'`)
+    assert.deepEqual([unp[0].pass_count, unp[0].pace_sp], [1, null])
+    // Two QA cycles: the second pass counts only the pushback after the first pass.
+    await withIssues(
+      db,
+      issueSql({ key: 'PBSCR-49', type: 'Story', sp: 6, created: '2026-03-02 09:00' }, [
+        ['2026-03-02 10:00', 'Open', QA, 'dev-x'],
+        ['2026-03-02 12:00', QA, IP, 'qa-ana'],
+        ['2026-03-02 14:00', IP, QA, 'dev-x'],
+        ['2026-03-03 09:00', QA, 'Push Staging', 'qa-ana'],
+        ['2026-03-04 09:00', 'Push Staging', QA, 'dev-x'],
+        ['2026-03-04 12:00', QA, IP, 'qa-ana'],
+        ['2026-03-04 15:00', IP, QA, 'dev-x'],
+        ['2026-03-05 09:00', QA, IP, 'qa-ana'],
+        ['2026-03-05 12:00', IP, QA, 'dev-x'],
+        ['2026-03-06 09:00', QA, 'Done', 'qa-ben'],
+      ]),
+      ['PBSCR-49'],
+      async () => {
+        const p = await rows(
+          db,
+          `select pass_count, pace_sp from public.pace_qa_events where issue_key = 'PBSCR-49' and event = 'pass' order by seq`,
+        )
+        assert.deepEqual(p.map((x) => [x.pass_count, num(x.pace_sp)]), [[2, 3], [3, 2]])
+      },
     )
   })
 
@@ -399,6 +498,7 @@ async function main() {
       [ana.display_name, ana.team, ana.role, ana.on_roster, ana.passes, ana.pushbacks, num(ana.pass_sp)],
       ['Ana', 'PH', 'qa', true, 3, 2, 29],
     )
+    assert.equal(num(ana.pace_sp), 29)
     assert.deepEqual(
       [ana.pointed_passes, ana.unpointed_passes, ana.passes_sp_ge8, num(ana.share_sp_ge8), ana.passes_sp_ge13, num(ana.share_sp_ge13)],
       [3, 0, 3, 1, 1, 0.3333],
@@ -408,6 +508,55 @@ async function main() {
       [ben.team, ben.passes, ben.pushbacks, num(ben.pass_sp), ben.pointed_passes, ben.unpointed_passes, ben.passes_sp_ge8, num(ben.share_sp_ge8)],
       ['US', 2, 0, 5, 1, 1, 0, 0],
     )
+    assert.equal(num(ben.pace_sp), 2.5) // PBSCR-1: 5 SP / (1 pushback + 1); PBSCR-5 unpointed adds nothing
+  })
+
+  await check('roster stint is resolved per event: a mid-window change splits the tester by team', async () => {
+    await rolledBack(db, async () => {
+      // Ana leaves PH on 03-09 and joins US the same day; her pushbacks are 03-04, her passes 03-10/03-11.
+      await db.exec(`update public.pace_people set active_to = '2026-03-09' where jira_account_id = 'qa-ana';
+                     insert into public.pace_people (jira_account_id, display_name, team, role, active_from)
+                     values ('qa-ana', 'Ana', 'US', 'qa', '2026-03-09')`)
+      const r = await rows(
+        db,
+        `select author_account_id, team, passes, pushbacks from public.pace_qa_tester_passes($1, $2)
+         where author_account_id = 'qa-ana' order by team`,
+        [ny('2026-03-02 00:00'), ny('2026-03-14 00:00')],
+      )
+      assert.deepEqual(r.map((x) => [x.team, x.passes, x.pushbacks]), [['PH', 0, 2], ['US', 3, 0]])
+      const teams = await rows(db, `select team, testers, passes, pushbacks from public.pace_qa_team_passes($1, $2)`, [
+        ny('2026-03-02 00:00'),
+        ny('2026-03-14 00:00'),
+      ])
+      assert.deepEqual(teams.map((x) => [x.team, x.testers, x.passes, x.pushbacks]), [['US', 2, 5, 0], ['PH', 1, 0, 2]])
+    })
+  })
+
+  await check('team rollup: same aggregates per team, off-roster authors under Other', async () => {
+    const q = `select * from public.pace_qa_team_passes($1, $2)`
+    const args = [ny('2026-03-02 00:00'), ny('2026-03-14 00:00')]
+    const r = await rows(db, q, args)
+    assert.deepEqual(
+      r.map((x) => [x.team, x.testers, x.passes, x.pushbacks, num(x.pass_sp), x.pointed_passes, x.unpointed_passes,
+        x.passes_sp_ge8, num(x.share_sp_ge8), x.passes_sp_ge13, num(x.share_sp_ge13), num(x.pace_sp)]),
+      [
+        ['PH', 1, 3, 2, 29, 3, 0, 3, 1, 1, 0.3333, 29],
+        ['US', 1, 2, 0, 5, 1, 1, 0, 0, 0, 0, 2.5],
+      ],
+    )
+    await rolledBack(db, async () => {
+      // Ana's stint ends on 03-09: her later passes fall to Other, listed last.
+      await db.exec(`update public.pace_people set active_to = '2026-03-09' where jira_account_id = 'qa-ana'`)
+      const o = await rows(db, q, args)
+      assert.deepEqual(o.map((x) => [x.team, x.passes, x.pushbacks]), [['US', 2, 0], ['PH', 0, 2], ['Other', 3, 0]])
+      const ana = await rows(
+        db,
+        `select display_name, team, on_roster, passes from public.pace_qa_tester_passes($1, $2)
+         where author_account_id = 'qa-ana' and not on_roster`,
+        args,
+      )
+      assert.deepEqual(ana.map((x) => [x.display_name, x.team, x.on_roster, x.passes]), [['qa-ana (jira)', null, false, 3]])
+    })
   })
 
   await check('project filter (APP only)', async () => {
@@ -458,15 +607,37 @@ async function main() {
     const r = await rows(db, `select * from public.pace_qa_wip_by_epic($1)`, [ny('2026-03-10 12:00')])
     assert.equal(r.length, 2)
     assert.deepEqual(
-      [r[0].epic_key, r[0].epic_name, r[0].tickets_in_qa, num(r[0].sp_total), r[0].unpointed, num(r[0].oldest_age_business_days)],
-      ['PBSCR-100', 'Checkout revamp', 3, 34, 0, 6.083333],
+      [r[0].epic_key, r[0].epic_name, r[0].tickets_in_qa, r[0].aging_count, num(r[0].sp_total), r[0].unpointed,
+        num(r[0].oldest_age_business_days)],
+      ['PBSCR-100', 'Checkout revamp', 3, 1, 34, 0, 6.083333],
     )
     assert.deepEqual(
-      [r[1].epic_key, r[1].epic_name, r[1].tickets_in_qa, r[1].sp_total, r[1].unpointed, num(r[1].oldest_age_business_days)],
-      [null, 'No epic', 2, null, 2, 3],
+      [r[1].epic_key, r[1].epic_name, r[1].tickets_in_qa, r[1].aging_count, r[1].sp_total, r[1].unpointed,
+        num(r[1].oldest_age_business_days)],
+      [null, 'No epic', 2, 1, null, 2, 3],
     )
     const app = await rows(db, `select * from public.pace_qa_wip_by_epic($1, 'APP')`, [ny('2026-03-10 12:00')])
     assert.equal(app.length, 0)
+  })
+
+  await check('epics stuck in QA: ordered by aging_count before ticket count', async () => {
+    const stuck = ['PBSCR-42', 'PBSCR-43']
+    await withIssues(
+      db,
+      stuck
+        .map((key) => issueSql({ key, type: 'Story', sp: 2, created: '2026-03-02 09:00', epicKey: 'PBSCR-950' }, [
+          ['2026-03-02 10:00', 'Open', QA, 'dev-x'],
+        ]))
+        .join('\n'),
+      stuck,
+      async () => {
+        const r = await rows(db, `select * from public.pace_qa_wip_by_epic($1)`, [ny('2026-03-10 12:00')])
+        assert.deepEqual(
+          r.map((x) => [x.epic_key, x.tickets_in_qa, x.aging_count]),
+          [['PBSCR-950', 2, 2], ['PBSCR-100', 3, 1], [null, 2, 1]],
+        )
+      },
+    )
   })
 
   console.log('\nTime to done')
@@ -474,15 +645,15 @@ async function main() {
   await check('per issue: created -> done and first QA -> first pass (DST and holiday)', async () => {
     const r = await rows(
       db,
-      `select issue_key, created_to_done_business_days as c, qa_to_pass_business_days as q
+      `select issue_key, created_to_done_business_days as c, to_qa_business_days as t, qa_to_pass_business_days as q
        from public.pace_time_to_done order by issue_key`,
     )
     assert.deepEqual(
-      r.map((x) => [x.issue_key, num(x.c), num(x.q)]),
+      r.map((x) => [x.issue_key, num(x.c), num(x.t), num(x.q)]),
       [
-        ['PBSCR-1', 6.041667, 4], // spring DST weekend; bounce does not reset first QA entry
-        ['PBSCR-3', 7, 3],
-        ['PBSCR-6', 4, 2], // Thanksgiving skipped
+        ['PBSCR-1', 6.041667, 1.041667, 4], // spring DST weekend; bounce does not reset first QA entry
+        ['PBSCR-3', 7, 4, 3],
+        ['PBSCR-6', 4, 2, 2], // Thanksgiving skipped
       ],
     )
   })
@@ -491,11 +662,12 @@ async function main() {
     const byProject = await rows(db, `select * from public.pace_time_to_done_summary('project')`)
     assert.deepEqual(
       byProject.map((x) => [x.group_key, x.done_count, num(x.created_to_done_p50), num(x.created_to_done_p90),
+        x.to_qa_measured_count, num(x.to_qa_p50), num(x.to_qa_p90),
         x.qa_measured_count, num(x.qa_to_pass_p50), num(x.qa_to_pass_p90)]),
-      [['PBSCR', 3, 6.04, 6.81, 3, 3, 3.8]],
+      [['PBSCR', 3, 6.04, 6.81, 3, 2, 3.6, 3, 3, 3.8]],
     )
     const bySize = await rows(db, `select group_key, done_count from public.pace_time_to_done_summary('size')`)
-    assert.deepEqual(bySize.map((x) => [x.group_key, x.done_count]), [['13+', 1], ['5', 1], ['8', 1]])
+    assert.deepEqual(bySize.map((x) => [x.group_key, x.done_count]), [['4-7', 1], ['8-12', 1], ['13+', 1]])
     const byType = await rows(
       db,
       `select group_key, done_count from public.pace_time_to_done_summary('type', $1, $2)`,
@@ -503,6 +675,84 @@ async function main() {
     )
     assert.deepEqual(byType.map((x) => [x.group_key, x.done_count]), [['Story', 2]])
     await assert.rejects(db.query(`select * from public.pace_time_to_done_summary('assignee')`), /unknown group_by/)
+  })
+
+  await check('summary merges issue type and priority case- and space-insensitively', async () => {
+    const keys = ['PBSCR-50', 'PBSCR-51']
+    await withIssues(
+      db,
+      issueSql({ key: 'PBSCR-50', type: 'Critical bug', priority: 'high', sp: 1, created: '2026-03-02 09:00' }, [
+        ['2026-03-03 09:00', 'Open', 'Done', 'dev-x'],
+      ]) +
+        issueSql({ key: 'PBSCR-51', type: ' Critical Bug', priority: 'High ', sp: 1, created: '2026-03-02 09:00' }, [
+          ['2026-03-04 09:00', 'Open', 'Done', 'dev-x'],
+        ]),
+      keys,
+      async () => {
+        const win = [ny('2026-03-01 00:00'), ny('2026-04-01 00:00')]
+        const t = await rows(db, `select group_key, done_count from public.pace_time_to_done_summary('type', $1, $2)`, win)
+        assert.deepEqual(t.map((x) => [x.group_key, x.done_count]), [['Critical Bug', 2], ['Story', 2]])
+        const p = await rows(db, `select group_key, done_count from public.pace_time_to_done_summary('priority', $1, $2)`, win)
+        assert.deepEqual(p.map((x) => [x.group_key, x.done_count]), [['High', 2], ['Low', 1], ['Medium', 1]])
+      },
+    )
+  })
+
+  await check('issue already in QA at creation: QA starts at created_at, first pass never before it', async () => {
+    // Starts in QA, passes 03-03, comes back 03-04, passes again (Done) 03-06. With "first QA
+    // entry" alone, QA would start 03-04, after the first pass: a negative duration.
+    await withIssues(
+      db,
+      issueSql({ key: 'PBSCR-40', type: 'Story', sp: 6, created: '2026-03-02 09:00' }, [
+        ['2026-03-03 09:00', QA, 'Push Staging', 'qa-ana'],
+        ['2026-03-04 09:00', 'Push Staging', QA, 'dev-x'],
+        ['2026-03-06 09:00', QA, 'Done', 'qa-ben'],
+      ]),
+      ['PBSCR-40'],
+      async () => {
+        const r = await rows(
+          db,
+          `select started_in_qa, first_qa_at, first_pass_at, created_to_done_business_days as c,
+                  to_qa_business_days as t, qa_to_pass_business_days as q
+           from public.pace_time_to_done where issue_key = 'PBSCR-40'`,
+        )
+        assert.equal(r[0].started_in_qa, true)
+        assert.equal(new Date(r[0].first_qa_at as string).toISOString(), '2026-03-02T14:00:00.000Z')
+        assert.equal(new Date(r[0].first_pass_at as string).toISOString(), '2026-03-03T14:00:00.000Z')
+        assert.deepEqual([num(r[0].c), num(r[0].t), num(r[0].q)], [4, 0, 1])
+      },
+    )
+  })
+
+  await check('pace_qa_to_pass: measured to the pass inside the window, not the first or latest pass', async () => {
+    await withIssues(
+      db,
+      issueSql({ key: 'PBSCR-40', type: 'Story', sp: 6, created: '2026-03-02 09:00' }, [
+        ['2026-03-03 09:00', QA, 'Push Staging', 'qa-ana'],
+        ['2026-03-04 09:00', 'Push Staging', QA, 'dev-x'],
+        ['2026-03-05 09:00', QA, IP, 'qa-ana'],
+        ['2026-03-05 12:00', IP, QA, 'dev-x'],
+        ['2026-03-06 09:00', QA, 'Done', 'qa-ben'],
+      ]),
+      ['PBSCR-40'],
+      async () => {
+        const q = `select issue_key, passed_by_account_id as by, pass_count, pace_sp, to_qa_business_days as t,
+                          qa_to_pass_business_days as d
+                   from public.pace_qa_to_pass($1, $2) where issue_key = $3`
+        const late = await rows(db, q, [ny('2026-03-06 00:00'), ny('2026-03-07 00:00'), 'PBSCR-40'])
+        assert.deepEqual(late.map((x) => [x.by, x.pass_count, num(x.pace_sp), num(x.t), num(x.d)]), [['qa-ben', 2, 3, 0, 4]])
+        const early = await rows(db, q, [ny('2026-03-03 00:00'), ny('2026-03-04 00:00'), 'PBSCR-40'])
+        assert.deepEqual(early.map((x) => [x.by, x.pass_count, num(x.d)]), [['qa-ana', 1, 1]])
+        // Two passes in one window: the first one in the window.
+        const both = await rows(db, q, [ny('2026-03-01 00:00'), ny('2026-04-01 00:00'), 'PBSCR-40'])
+        assert.deepEqual(both.map((x) => [x.by, num(x.d)]), [['qa-ana', 1]])
+        const all = await rows(db, `select issue_key from public.pace_qa_to_pass($1, $2)`, [
+          ny('2026-03-02 00:00'),
+          ny('2026-03-14 00:00'),
+        ])
+        assert.deepEqual(all.map((x) => x.issue_key), ['APP-2', 'PBSCR-1', 'PBSCR-3', 'PBSCR-40', 'PBSCR-5', 'PBSCR-7'])
+      },
+    )
   })
 
   console.log('\nProduct: Ready for Dev')
@@ -534,16 +784,35 @@ async function main() {
       [kind, ny(asOfLocal), project],
     )
 
-  await check('per owner (full_week): override credited, inactive owner excluded, SP and unpointed', async () => {
+  const ownerRow = (x: Row) => [x.owner_account_id, x.display_name, x.team, x.tickets, x.story_tickets, x.other_tickets,
+    num(x.sp_total), num(x.story_sp), num(x.other_sp), x.unpointed]
+
+  await check('per owner (full_week): override credited, inactive owner under Other, SP and unpointed', async () => {
     const r = await owners('full_week', '2026-03-06 17:00')
-    assert.deepEqual(
-      r.map((x) => [x.owner_account_id, x.display_name, x.team, x.tickets, x.story_tickets, x.other_tickets,
-        num(x.sp_total), num(x.story_sp), num(x.other_sp), x.unpointed]),
-      [
-        ['pm-cara', 'Cara', 'US', 4, 3, 1, 10, 10, null, 1],
-        ['pm-eve', 'Eve', 'PH', 1, 1, 0, 8, 8, null, 0],
-      ],
-    )
+    assert.deepEqual(r.map(ownerRow), [
+      ['pm-cara', 'Cara', 'US', 4, 3, 1, 10, 10, null, 1],
+      ['pm-eve', 'Eve', 'PH', 1, 1, 0, 8, 8, null, 0],
+      [null, 'Other', null, 1, 1, 0, 5, 5, null, 0], // PBSCR-22: Dan left the roster on 03-01
+    ])
+  })
+
+  await check('per owner: empty roster puts everything under Other; a stint change splits by team', async () => {
+    await rolledBack(db, async () => {
+      await db.exec('delete from public.pace_people')
+      const r = await owners('full_week', '2026-03-06 17:00')
+      assert.deepEqual(r.map(ownerRow), [[null, 'Other', null, 6, 5, 1, 23, 23, null, 1]])
+    })
+    await rolledBack(db, async () => {
+      // Cara moves from US to PH on 03-04: APP-21 / PBSCR-20 (03-03) stay US, PBSCR-21 / APP-20 go to PH.
+      await db.exec(`update public.pace_people set active_to = '2026-03-04' where jira_account_id = 'pm-cara';
+                     insert into public.pace_people (jira_account_id, display_name, team, role, active_from)
+                     values ('pm-cara', 'Cara', 'PH', 'product', '2026-03-04')`)
+      const r = await owners('full_week', '2026-03-06 17:00')
+      assert.deepEqual(
+        r.filter((x) => x.owner_account_id === 'pm-cara').map((x) => [x.team, x.tickets]).sort(),
+        [['PH', 2], ['US', 2]],
+      )
+    })
   })
 
   await check('per owner: project filter and the next week (no double counting)', async () => {
