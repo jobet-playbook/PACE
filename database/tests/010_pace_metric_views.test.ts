@@ -56,6 +56,11 @@ const FUNCTION_CALLS = [
   `select * from public.pace_qa_wip_by_epic('2026-03-10 12:00 America/New_York')`,
   `select * from public.pace_time_to_done_summary('project')`,
   `select * from public.pace_prd_ready_by_owner('2026-03-01', '2026-04-01')`,
+  `select * from public.pace_qa_period_window('month', '2026-03-13 17:00 America/New_York')`,
+  `select * from public.pace_qa_snapshot_range('2026-03-01', '2026-04-01')`,
+  `select * from public.pace_qa_snapshot('w7', '2026-03-13 17:00 America/New_York')`,
+  `select * from public.pace_qa_leaderboard('week', '2026-03-13 17:00 America/New_York')`,
+  `select * from public.pace_qa_trend('week', '1m', '2026-03-13 17:00 America/New_York')`,
 ]
 
 let passed = 0
@@ -755,6 +760,190 @@ async function main() {
     )
   })
 
+  console.log('\nQA tab: snapshot, leaderboard, trend, issue lists')
+
+  // Hand-checked over [Mon 03-02, Sat 03-14). All fixtures below are created
+  // Mon 03-02 09:00; business days are 24h fractions of local days.
+  const KPI = `tickets_passed, sp_passed, unpointed_passed, pace_sp, pass_events, pushback_events, return_rate_pct,
+               assigned_tickets, assigned_sp, assigned_unpointed, q_cycle_bd, q_cycle_count, t_cycle_bd, t_cycle_count,
+               r_age_bd, r_age_count, escaped_defects, critical_bugs_open, critical_bugs_resolved`
+  const kpi = (r: Row) =>
+    KPI.split(',').map((c) => {
+      const v = r[c.trim()]
+      return typeof v === 'boolean' ? v : num(v)
+    })
+
+  await check('snapshot over a range: throughput, pace, volume, cycles, R-Age, return rate', async () => {
+    const r = await rows(db, `select ${KPI} from public.pace_qa_snapshot_range($1, $2)`, [
+      ny('2026-03-02 00:00'),
+      ny('2026-03-14 00:00'),
+    ])
+    assert.deepEqual(kpi(r[0]), [
+      // Passed once each: PBSCR-1 (5, pass 2), 3 (8), 5 (unpointed), 7 (13), APP-2 (8).
+      // SP 34; pace 2.5 + 8 + 13 + 8 = 31.5. APP-1 Push App Staging is not a pass.
+      5, 34, 1, 31.5,
+      // 5 pass moves, 2 pushbacks (PBSCR-1, PBSCR-2): 2 / 7 = 28.57 %.
+      5, 2, 28.57,
+      // Entered QA: PBSCR-1 (twice, counted once), 2, 3, 4, 5, 7, APP-1, APP-2.
+      // SP 5 + 8 + 13 + 13 + 3 + 8 = 50, 2 unpointed.
+      8, 50, 2,
+      // Q-Cycle created -> first QA: 1+1/24, 1+3/24, 4, 5, 5, 1/24, 2, 3 = 21.2083 / 8.
+      2.65, 8,
+      // T-Cycle created -> first Done: PBSCR-1 6+1/24, PBSCR-3 7 -> 6.5208.
+      6.52, 2,
+      // R-Age: both pushbacks 1 bd after their QA entry.
+      1, 2,
+      0, 0, 0,
+    ])
+  })
+
+  await check('snapshot by kind: w7 vs prior_w7 (Fri 03-13 17:00)', async () => {
+    const asOfFri = ny('2026-03-13 17:00')
+    const w7 = await rows(db, `select window_start, ${KPI} from public.pace_qa_snapshot('w7', $1)`, [asOfFri])
+    // w7 starts Thu 03-05 00:00: all five passes, no pushback.
+    assert.equal(new Date(w7[0].window_start as string).toISOString(), new Date('2026-03-05T05:00:00Z').toISOString())
+    assert.deepEqual(kpi(w7[0]).slice(0, 7), [5, 34, 1, 31.5, 5, 0, 0])
+    const prior = await rows(db, `select ${KPI} from public.pace_qa_snapshot('prior_w7', $1)`, [asOfFri])
+    assert.deepEqual(kpi(prior[0]), [
+      // [Tue 02-24, Thu 03-05): no pass, sums NULL not 0; two pushbacks -> 100 %.
+      0, null, 0, null, 0, 2, 100,
+      // Entered: PBSCR-1, 2, 7, APP-1 -> SP 5 + 13 + 3 = 21, 1 unpointed.
+      4, 21, 1,
+      // Q-Cycle (1+1/24 + 1+3/24 + 1/24 + 2) / 4 = 1.0521; nothing done.
+      1.05, 4, null, 0,
+      1, 2,
+      0, 0, 0,
+    ])
+    const empty = await rows(db, `select ${KPI} from public.pace_qa_snapshot('w28', $1)`, [ny('2026-02-01 12:00')])
+    assert.deepEqual(kpi(empty[0]), [0, null, 0, null, 0, 0, null, 0, null, 0, null, 0, null, 0, null, 0, 0, 0, 0])
+    const app = await rows(db, `select tickets_passed, assigned_tickets from public.pace_qa_snapshot('w28', $1, 'APP')`, [asOfFri])
+    assert.deepEqual([app[0].tickets_passed, app[0].assigned_tickets], [1, 2])
+  })
+
+  await check('escaped defects and critical bugs open / resolved', async () => {
+    await withIssues(
+      db,
+      [
+        // High bug: passed to Done, then reopened -> escaped, resolved in the window and open at its end.
+        issueSql({ key: 'PBSCR-60', type: 'Bug', sp: 3, created: '2026-03-02 09:00', priority: 'High' }, [
+          ['2026-03-03 09:00', 'Open', QA, 'dev-x'],
+          ['2026-03-04 09:00', QA, 'Done', 'qa-ana'],
+          ['2026-03-06 09:00', 'Done', IP, 'dev-x'],
+        ]),
+        // "Critical Bug" type at Medium priority, never moved: open.
+        issueSql({ key: 'PBSCR-61', type: ' critical  BUG', sp: null, created: '2026-03-02 09:00' }, []),
+        // Highest bug, done in the window: resolved, not open.
+        issueSql({ key: 'PBSCR-62', type: 'Bug', sp: 2, created: '2026-03-02 09:00', priority: 'Highest' }, [
+          ['2026-03-03 09:00', IP, QA, 'dev-x'],
+          ['2026-03-05 09:00', QA, 'Push Staging', 'qa-ben'],
+          ['2026-03-06 09:00', 'Push Staging', 'Done', 'deployer'],
+        ]),
+        // Low bug back from Push Staging: escaped, not critical.
+        issueSql({ key: 'PBSCR-63', type: 'Bug', sp: 1, created: '2026-03-02 09:00', priority: 'Low' }, [
+          ['2026-03-09 09:00', 'Push Staging', IP, 'dev-x'],
+        ]),
+      ].join('\n'),
+      ['PBSCR-60', 'PBSCR-61', 'PBSCR-62', 'PBSCR-63'],
+      async () => {
+        const q = `select escaped_defects, critical_bugs_open, critical_bugs_resolved from public.pace_qa_snapshot_range($1, $2)`
+        const r = await rows(db, q, [ny('2026-03-02 00:00'), ny('2026-03-14 00:00')])
+        assert.deepEqual([r[0].escaped_defects, r[0].critical_bugs_open, r[0].critical_bugs_resolved], [2, 2, 2])
+        // Window ending Thu 03-05 00:00: PBSCR-60 is in Done then, so only PBSCR-61 and 62 are open.
+        const e = await rows(db, q, [ny('2026-03-02 00:00'), ny('2026-03-05 00:00')])
+        assert.deepEqual([e[0].escaped_defects, e[0].critical_bugs_open, e[0].critical_bugs_resolved], [0, 2, 1])
+      },
+    )
+  })
+
+  await check('leaderboard week: tickets, SP, FP / RP, pace, cycle, churn per tester', async () => {
+    const r = await rows(db, `select * from public.pace_qa_leaderboard('week', $1)`, [ny('2026-03-13 17:00')])
+    assert.equal(new Date(r[0].window_start as string).toISOString(), new Date('2026-03-09T04:00:00Z').toISOString())
+    assert.deepEqual(
+      r.map((x) => [
+        x.author_account_id, x.display_name, x.team, x.tickets, num(x.sp), x.unpointed,
+        x.fp_tickets, num(x.fp_sp), x.rp_tickets, num(x.rp_sp), num(x.pace_sp), num(x.avg_cycle_bd), num(x.churn_pct),
+      ]),
+      [
+        // Ana: PBSCR-3 (QA Fri 03-06 09:00 -> Wed 03-11 09:00 = 3), PBSCR-7 (Mon 03-02 10:00 ->
+        // Wed 03-11 12:00 = 7 + 2/24), APP-2 (Thu 03-05 -> Tue 03-10 = 3): 13.0833 / 3 = 4.36.
+        ['qa-ana', 'Ana', 'PH', 3, 29, 0, 3, 29, 0, null, 29, 4.36, 0],
+        // Ben: PBSCR-1 repeat pass (5 SP, pace 2.5; first QA Tue 03-03 10:00 -> Mon 03-09 10:00 = 4),
+        // PBSCR-5 first pass, unpointed (Mon 03-09 -> Thu 03-12 = 3): cycle 3.5, churn 1 / 2.
+        ['qa-ben', 'Ben', 'US', 2, 5, 1, 1, null, 1, 5, 2.5, 3.5, 50],
+      ],
+    )
+  })
+
+  await check('leaderboard today and month; ticket totals match the snapshot', async () => {
+    const today = await rows(db, `select author_account_id, tickets, sp from public.pace_qa_leaderboard('today', $1)`, [
+      ny('2026-03-11 17:00'),
+    ])
+    assert.deepEqual(today.map((x) => [x.author_account_id, x.tickets, num(x.sp)]), [['qa-ana', 2, 21]])
+    const month = await rows(db, `select window_start, tickets from public.pace_qa_leaderboard('month', $1)`, [
+      ny('2026-03-13 17:00'),
+    ])
+    assert.equal(new Date(month[0].window_start as string).toISOString(), new Date('2026-03-01T05:00:00Z').toISOString())
+    const snap = await rows(db, `select tickets_passed from public.pace_qa_snapshot('month', $1)`, [ny('2026-03-13 17:00')])
+    assert.equal(month.reduce((n, x) => n + (x.tickets as number), 0), snap[0].tickets_passed)
+    assert.equal(snap[0].tickets_passed, 5)
+    // pace_qa_to_pass carries the roster stint of the pass.
+    const p = await rows(db, `select passed_by_name, passed_by_team, passed_by_on_roster from public.pace_qa_to_pass($1, $2)
+                              where issue_key = 'PBSCR-7'`, [ny('2026-03-01 00:00'), ny('2026-04-01 00:00')])
+    assert.deepEqual([p[0].passed_by_name, p[0].passed_by_team, p[0].passed_by_on_roster], ['Ana', 'PH', true])
+  })
+
+  await check('trend: week grain over 1m aligns to Monday and clips the last week to as_of', async () => {
+    const asOfFri = ny('2026-03-13 17:00')
+    const r = await rows(db, `select *, period_start::text as p from public.pace_qa_trend('week', '1m', $1)`, [asOfFri])
+    // 1m back from Fri 03-13 is Fri 02-13 -> week of Mon 02-09; five weeks.
+    assert.deepEqual(r.map((x) => x.p), [
+      '2026-02-09', '2026-02-16', '2026-02-23', '2026-03-02', '2026-03-09',
+    ])
+    const [w0302, w0309] = [r[3], r[4]]
+    // Week of 03-02: no pass yet, both pushbacks (100 %), six tickets entered QA (37 SP, PBSCR-2 unpointed).
+    assert.deepEqual(
+      [w0302.tickets_passed, w0302.pushback_events, num(w0302.return_rate_pct), w0302.assigned_tickets, num(w0302.assigned_sp)],
+      [0, 2, 100, 6, 37],
+    )
+    // Week of 03-09, clipped to as_of: the five passes; PBSCR-4 and PBSCR-5 entered.
+    assert.equal(new Date(w0309.window_end as string).toISOString(), new Date('2026-03-13T21:00:00Z').toISOString())
+    assert.deepEqual(
+      [w0309.tickets_passed, num(w0309.sp_passed), num(w0309.pace_sp), num(w0309.return_rate_pct), w0309.assigned_tickets],
+      [5, 34, 31.5, 0, 2],
+    )
+    const days = await rows(db, `select count(*)::int as n from public.pace_qa_trend('day', '1m', $1)`, [asOfFri])
+    assert.equal(days[0].n, 29) // 02-13 .. 03-13
+    const months = await rows(db, `select period_start::text as p, tickets_passed from public.pace_qa_trend('month', '3m', $1)`, [asOfFri])
+    assert.deepEqual(
+      months.map((x) => [x.p, x.tickets_passed]),
+      [['2025-12-01', 0], ['2026-01-01', 0], ['2026-02-01', 0], ['2026-03-01', 5]],
+    )
+    await assert.rejects(db.query(`select * from public.pace_qa_trend('hour', '1m', $1)`, [asOfFri]), /unknown grain/)
+    await assert.rejects(db.query(`select * from public.pace_qa_trend('week', '2w', $1)`, [asOfFri]), /unknown range/)
+  })
+
+  await check('WIP issue list: Age from first QA entry, Ret., assignee and developer names', async () => {
+    await rolledBack(db, async () => {
+      await db.exec(`update public.pace_jira_issues
+                       set assignee_account_id = 'qa-ana', developer_account_ids = '{dev-x,qa-ben}'
+                     where issue_key = 'PBSCR-2'`)
+      const r = await rows(db, `select * from public.pace_qa_wip($1)`, [ny('2026-03-12 12:00')])
+      const by = Object.fromEntries(r.map((x) => [x.issue_key, x]))
+      // PBSCR-2: first QA Tue 03-03 12:00 -> Thu 03-12 12:00 = 7 (R.Age from 03-05 stays 5), one pushback.
+      const b2 = by['PBSCR-2']
+      assert.deepEqual(
+        [num(b2.age_since_first_qa_bd), num(b2.age_business_days), b2.return_count, b2.assignee_name, b2.developer_names],
+        [7, 5, 1, 'Ana', 'Ben'], // dev-x is not on the roster: id kept, name left out
+      )
+      assert.deepEqual(b2.developer_account_ids, ['dev-x', 'qa-ben'])
+      const b4 = by['PBSCR-4']
+      assert.deepEqual(
+        [num(b4.age_since_first_qa_bd), b4.return_count, b4.assignee_account_id, b4.assignee_name, b4.developer_names],
+        [3.125, 0, null, null, null],
+      )
+    })
+  })
+
   console.log('\nProduct: Ready for Dev')
 
   await check('ready events: first move only, APP dev entry, no pushbacks, PBSCR dev entry ignored', async () => {
@@ -932,6 +1121,10 @@ async function main() {
         ny('2026-03-12 12:00'),
       ])
       assert.equal(num(w[0].age_business_days), 5)
+      const m = await rows(db, `select window_start from public.pace_qa_period_window('month', $1)`, [ny('2026-03-13 17:00')])
+      assert.equal(new Date(m[0].window_start as string).toISOString(), new Date('2026-03-01T05:00:00Z').toISOString())
+      const t = await rows(db, `select period_start::text as p from public.pace_qa_trend('week', '1m', $1) limit 1`, [ny('2026-03-13 17:00')])
+      assert.equal(t[0].p, '2026-02-09')
     } finally {
       await db.exec(`set timezone = 'UTC'`)
     }
