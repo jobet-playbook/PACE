@@ -19,6 +19,23 @@ All 10 tables in the normalized schema now use the `pace_` prefix for easy ident
 | 9 | `pace_qa_member_30day_throughput` | Per-member 30-day stats |
 | 10 | `pace_qa_insights` | AI-generated insights |
 
+### Raw Jira, config and ops tables (migration `009_raw_jira_schema.sql`, AI-1289)
+
+Service role only: RLS on with no policies, no grants to `anon` or `authenticated`.
+
+| # | Table Name | Purpose |
+|---|------------|---------|
+| 1 | `pace_jira_issues` | Latest state of each Jira issue (PBSCR, APP), upsert on `issue_key` |
+| 2 | `pace_jira_status_transitions` | Every status change from the Jira changelog |
+| 3 | `pace_jira_field_changes` | Assignee, story points and developer changes from the changelog |
+| 4 | `pace_people` | Roster, one row per stint (no overlapping stints per person) |
+| 5 | `pace_owner_overrides` | Ticket owner when it is not the Jira creator |
+| 6 | `pace_status_map` | Jira status to metric stage, per project |
+| 7 | `pace_business_holidays` | Weekdays that are not business days |
+| 8 | `pace_sync_runs` | One row per ingestion run, with its watermark |
+
+Helper functions (service role only): `pace_tz()`, `pace_status_has_stage(...)`, `pace_is_business_day(date)`, `pace_business_day_back(date, n)`, `pace_business_days(start, end)`, `pace_window(kind, as_of)`.
+
 ### Views (Also Prefixed)
 
 | View Name | Purpose |

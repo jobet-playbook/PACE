@@ -8,11 +8,13 @@
  *   # or: npx tsx database/tests/009_raw_jira_schema.test.ts
  *
  * Proves that the migration applies on a fresh database, is safe to re-run
- * (also with data present), keeps the new tables service-role only, and that
+ * (also with data present), keeps the new tables and functions service-role
+ * only, enforces its checks (roster stints, changelog fields), and that
  * the calendar helpers give hand-checked answers, including weekends and the
  * 2026 DST changes (2026-03-08 and 2026-11-01), under two session timezones.
  */
 import { PGlite } from '@electric-sql/pglite'
+import { btree_gist } from '@electric-sql/pglite/contrib/btree_gist'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -21,16 +23,25 @@ const MIGRATION = join(__dirname, '..', 'migrations', '009_raw_jira_schema.sql')
 const sql = readFileSync(MIGRATION, 'utf8')
 
 const NEW_TABLES = [
-  'jira_issues',
-  'jira_status_transitions',
-  'jira_field_changes',
-  'people',
-  'owner_overrides',
-  'status_map',
-  'business_holidays',
-  'sync_runs',
+  'pace_jira_issues',
+  'pace_jira_status_transitions',
+  'pace_jira_field_changes',
+  'pace_people',
+  'pace_owner_overrides',
+  'pace_status_map',
+  'pace_business_holidays',
+  'pace_sync_runs',
 ]
-const STATUS_MAP_SEED_ROWS = 26 // 11 statuses x 2 projects + 4 project-specific
+const STATUS_MAP_SEED_ROWS = 27 // 11 statuses x 2 projects + 5 project-specific
+// Every pace_* function, with the argument list used to call it.
+const FUNCTIONS: [string, string][] = [
+  ['pace_tz', 'public.pace_tz()'],
+  ['pace_status_has_stage', "public.pace_status_has_stage('PBSCR', null, 'Done', 'done')"],
+  ['pace_is_business_day', "public.pace_is_business_day('2026-03-09')"],
+  ['pace_business_day_back', "public.pace_business_day_back('2026-03-09', 1)"],
+  ['pace_business_days', "public.pace_business_days('2026-03-09T12:00Z', '2026-03-10T12:00Z')"],
+  ['pace_window', "(select window_start from public.pace_window('w7', '2026-03-10T16:00Z'))"],
+]
 
 let passed = 0
 const failures: string[] = []
@@ -73,7 +84,7 @@ async function bizDays(db: PGlite, start: string, end: string) {
 }
 
 async function main() {
-  const db = await PGlite.create()
+  const db = await PGlite.create({ extensions: { btree_gist } })
 
   // Supabase roles the migration's RLS posture is about. service_role
   // bypasses RLS on Supabase; anon/authenticated get the default table grants
@@ -122,33 +133,36 @@ async function main() {
       'pace_business_days',
       'pace_is_business_day',
       'pace_status_has_stage',
+      'pace_tz',
       'pace_window',
     ])
+    const tz = await one<{ tz: string }>(db, 'select public.pace_tz() as tz')
+    assert.equal(tz.tz, 'America/New_York')
   })
 
-  await check(`seeds status_map once (${STATUS_MAP_SEED_ROWS} rows after two applies)`, async () => {
-    const r = await one<{ n: number }>(db, 'select count(*)::int as n from public.status_map')
+  await check(`seeds pace_status_map once (${STATUS_MAP_SEED_ROWS} rows after two applies)`, async () => {
+    const r = await one<{ n: number }>(db, 'select count(*)::int as n from public.pace_status_map')
     assert.equal(r.n, STATUS_MAP_SEED_ROWS)
   })
 
   await check('stores data; missing story points stay NULL; developer array round-trips', async () => {
     await db.exec(`
-      insert into public.jira_issues (issue_key, issue_id, project_key, issue_type, status, created_at, updated_at,
+      insert into public.pace_jira_issues (issue_key, issue_id, project_key, issue_type, status, created_at, updated_at,
                                       story_points, developer_account_ids)
       values ('PBSCR-1', '10001', 'PBSCR', 'Story', 'Open', '2026-03-02T15:00Z', '2026-03-09T15:00Z', null, '{acc-dev-1,acc-dev-2}'),
              ('APP-1',   '20001', 'APP',   'Critical bug', 'To Do', '2026-03-02T15:00Z', '2026-03-09T15:00Z', 5, default);
-      insert into public.jira_status_transitions (issue_key, history_id, changed_at, author_account_id,
+      insert into public.pace_jira_status_transitions (issue_key, history_id, changed_at, author_account_id,
                                                   from_status, from_status_id, to_status, to_status_id)
       values ('PBSCR-1', 'h1', '2026-03-09T15:00Z', 'acc-pm', 'Elaboration', '1', 'Open', '2');
-      insert into public.jira_field_changes (issue_key, history_id, field, field_id, changed_at, from_value, to_value)
+      insert into public.pace_jira_field_changes (issue_key, history_id, field, field_id, changed_at, from_value, to_value)
       values ('PBSCR-1', 'h1', 'assignee', 'assignee', '2026-03-09T15:00Z', null, 'acc-dev-1');
-      insert into public.sync_runs (source, mode, watermark, issues_upserted) values ('jira', 'backfill', '2026-03-09T15:00Z', 2);
+      insert into public.pace_sync_runs (source, mode, watermark, issues_upserted) values ('jira', 'backfill', '2026-03-09T15:00Z', 2);
     `)
     const r = await one<{ sp: string | null; devs: string[]; app_devs: string[] }>(
       db,
-      `select (select story_points from public.jira_issues where issue_key = 'PBSCR-1') as sp,
-              (select developer_account_ids from public.jira_issues where issue_key = 'PBSCR-1') as devs,
-              (select developer_account_ids from public.jira_issues where issue_key = 'APP-1') as app_devs`,
+      `select (select story_points from public.pace_jira_issues where issue_key = 'PBSCR-1') as sp,
+              (select developer_account_ids from public.pace_jira_issues where issue_key = 'PBSCR-1') as devs,
+              (select developer_account_ids from public.pace_jira_issues where issue_key = 'APP-1') as app_devs`,
     )
     assert.equal(r.sp, null)
     assert.deepEqual(r.devs, ['acc-dev-1', 'acc-dev-2'])
@@ -157,10 +171,10 @@ async function main() {
 
   await check('rejects a transition for an unknown issue (FK) and a bad sync mode', async () => {
     await assert.rejects(
-      db.exec(`insert into public.jira_status_transitions (issue_key, history_id, changed_at)
+      db.exec(`insert into public.pace_jira_status_transitions (issue_key, history_id, changed_at)
                values ('NOPE-1', 'h', now())`),
     )
-    await assert.rejects(db.exec(`insert into public.sync_runs (source, mode) values ('jira', 'hourly')`))
+    await assert.rejects(db.exec(`insert into public.pace_sync_runs (source, mode) values ('jira', 'hourly')`))
   })
 
   await check('changelog upsert on (issue_key, history_id, field_id) does not duplicate', async () => {
@@ -168,60 +182,60 @@ async function main() {
     // the upsert updates the existing row instead of adding a second one.
     for (const to of ['acc-dev-1', 'acc-dev-9']) {
       await db.query(
-        `insert into public.jira_field_changes (issue_key, history_id, field, field_id, changed_at, to_value)
+        `insert into public.pace_jira_field_changes (issue_key, history_id, field, field_id, changed_at, to_value)
          values ('PBSCR-1', 'h1', 'assignee', 'assignee', '2026-03-09T15:00Z', $1)
          on conflict (issue_key, history_id, field_id) do update set to_value = excluded.to_value`,
         [to],
       )
       await db.exec(`
-        insert into public.jira_status_transitions (issue_key, history_id, changed_at, to_status, to_status_id)
+        insert into public.pace_jira_status_transitions (issue_key, history_id, changed_at, to_status, to_status_id)
         values ('PBSCR-1', 'h1', '2026-03-09T15:00Z', 'Open', '2')
         on conflict (issue_key, history_id, field_id) do update set to_status = excluded.to_status`)
     }
     const r = await one<{ f: number; t: number; to_value: string; field_id: string }>(
       db,
-      `select (select count(*)::int from public.jira_field_changes where issue_key = 'PBSCR-1' and history_id = 'h1') as f,
-              (select count(*)::int from public.jira_status_transitions where issue_key = 'PBSCR-1' and history_id = 'h1') as t,
-              (select to_value from public.jira_field_changes where issue_key = 'PBSCR-1' and history_id = 'h1') as to_value,
-              (select field_id from public.jira_status_transitions where issue_key = 'PBSCR-1' and history_id = 'h1') as field_id`,
+      `select (select count(*)::int from public.pace_jira_field_changes where issue_key = 'PBSCR-1' and history_id = 'h1') as f,
+              (select count(*)::int from public.pace_jira_status_transitions where issue_key = 'PBSCR-1' and history_id = 'h1') as t,
+              (select to_value from public.pace_jira_field_changes where issue_key = 'PBSCR-1' and history_id = 'h1') as to_value,
+              (select field_id from public.pace_jira_status_transitions where issue_key = 'PBSCR-1' and history_id = 'h1') as field_id`,
     )
     assert.deepEqual(r, { f: 1, t: 1, to_value: 'acc-dev-9', field_id: 'status' })
     // A plain insert on the same key is rejected (no silent duplicate).
     await assert.rejects(
-      db.exec(`insert into public.jira_field_changes (issue_key, history_id, field, field_id, changed_at)
+      db.exec(`insert into public.pace_jira_field_changes (issue_key, history_id, field, field_id, changed_at)
                values ('PBSCR-1', 'h1', 'assignee', 'assignee', now())`),
     )
     // A different field in the same history is its own row.
-    await db.exec(`insert into public.jira_field_changes (issue_key, history_id, field, field_id, changed_at, to_value)
+    await db.exec(`insert into public.pace_jira_field_changes (issue_key, history_id, field, field_id, changed_at, to_value)
                    values ('PBSCR-1', 'h1', 'story_points', 'customfield_10028', '2026-03-09T15:00Z', '3')`)
-    await db.exec(`delete from public.jira_field_changes where field_id = 'customfield_10028'`)
+    await db.exec(`delete from public.pace_jira_field_changes where field_id = 'customfield_10028'`)
     // Status rows only ever carry field_id 'status'.
     await assert.rejects(
-      db.exec(`insert into public.jira_status_transitions (issue_key, history_id, field_id, changed_at)
+      db.exec(`insert into public.pace_jira_status_transitions (issue_key, history_id, field_id, changed_at)
                values ('PBSCR-1', 'h2', 'assignee', now())`),
     )
   })
 
-  await check('sync_runs.status defaults to running and rejects a bad value', async () => {
+  await check('pace_sync_runs.status defaults to running and rejects a bad value', async () => {
     const r = await one<{ status: string; failed_keys: string[] | null }>(
       db,
-      `insert into public.sync_runs (source, mode, jira_api_calls, n8n_execution_id, jql)
+      `insert into public.pace_sync_runs (source, mode, jira_api_calls, n8n_execution_id, jql)
        values ('jira', 'full', 0, 'exec-1', 'project in (PBSCR, APP)') returning status, failed_keys`,
     )
     assert.deepEqual(r, { status: 'running', failed_keys: null })
-    await db.exec(`update public.sync_runs set status = 'partial', failed_keys = '{PBSCR-7}' where n8n_execution_id = 'exec-1'`)
+    await db.exec(`update public.pace_sync_runs set status = 'partial', failed_keys = '{PBSCR-7}' where n8n_execution_id = 'exec-1'`)
     await assert.rejects(
-      db.exec(`update public.sync_runs set status = 'done' where n8n_execution_id = 'exec-1'`),
-      /sync_runs_status_check/,
+      db.exec(`update public.pace_sync_runs set status = 'done' where n8n_execution_id = 'exec-1'`),
+      /pace_sync_runs_status_check/,
     )
-    await assert.rejects(db.exec(`insert into public.sync_runs (source, mode, status) values ('jira', 'full', 'failed')`))
-    await db.exec(`delete from public.sync_runs where n8n_execution_id = 'exec-1'`)
+    await assert.rejects(db.exec(`insert into public.pace_sync_runs (source, mode, status) values ('jira', 'full', 'failed')`))
+    await db.exec(`delete from public.pace_sync_runs where n8n_execution_id = 'exec-1'`)
   })
 
-  await check('jira_issues has nullable soft-delete columns and a live-rows partial index', async () => {
+  await check('pace_jira_issues has nullable soft-delete columns and a live-rows partial index', async () => {
     const cols = await db.query<{ column_name: string; data_type: string; is_nullable: string }>(
       `select column_name, data_type, is_nullable from information_schema.columns
-       where table_schema = 'public' and table_name = 'jira_issues' and column_name in ('last_seen_at', 'deleted_at')
+       where table_schema = 'public' and table_name = 'pace_jira_issues' and column_name in ('last_seen_at', 'deleted_at')
        order by 1`,
     )
     assert.deepEqual(cols.rows, [
@@ -230,39 +244,39 @@ async function main() {
     ])
     const idx = await one<{ def: string }>(
       db,
-      `select indexdef as def from pg_indexes where schemaname = 'public' and indexname = 'jira_issues_live_project_status_idx'`,
+      `select indexdef as def from pg_indexes where schemaname = 'public' and indexname = 'pace_jira_issues_live_project_status_idx'`,
     )
     assert.match(idx.def, /WHERE \(deleted_at IS NULL\)/)
-    await db.exec(`update public.jira_issues set deleted_at = now() where issue_key = 'APP-1'`)
-    const live = await one<{ n: number }>(db, 'select count(*)::int as n from public.jira_issues where deleted_at is null')
+    await db.exec(`update public.pace_jira_issues set deleted_at = now() where issue_key = 'APP-1'`)
+    const live = await one<{ n: number }>(db, 'select count(*)::int as n from public.pace_jira_issues where deleted_at is null')
     assert.equal(live.n, 1)
-    await db.exec(`update public.jira_issues set deleted_at = null where issue_key = 'APP-1'`)
+    await db.exec(`update public.pace_jira_issues set deleted_at = null where issue_key = 'APP-1'`)
   })
 
   await check('third apply with data present keeps the data', async () => {
     await db.exec(sql)
     const r = await one<{ i: number; t: number; f: number; s: number; m: number }>(
       db,
-      `select (select count(*)::int from public.jira_issues) as i,
-              (select count(*)::int from public.jira_status_transitions) as t,
-              (select count(*)::int from public.jira_field_changes) as f,
-              (select count(*)::int from public.sync_runs) as s,
-              (select count(*)::int from public.status_map) as m`,
+      `select (select count(*)::int from public.pace_jira_issues) as i,
+              (select count(*)::int from public.pace_jira_status_transitions) as t,
+              (select count(*)::int from public.pace_jira_field_changes) as f,
+              (select count(*)::int from public.pace_sync_runs) as s,
+              (select count(*)::int from public.pace_status_map) as m`,
     )
     assert.deepEqual(r, { i: 2, t: 1, f: 1, s: 1, m: STATUS_MAP_SEED_ROWS })
   })
 
-  await check('anon and authenticated see no rows; service_role sees them', async () => {
+  await check('anon and authenticated have no table access; service_role does', async () => {
     for (const role of ['anon', 'authenticated']) {
       await db.exec(`set role ${role}`)
       try {
         for (const t of NEW_TABLES) {
-          const r = await one<{ n: number }>(db, `select count(*)::int as n from public.${t}`)
-          assert.equal(r.n, 0, `${role} can read ${t}`)
+          await assert.rejects(db.query(`select count(*) from public.${t}`), /permission denied/, `${role} can read ${t}`)
         }
         await assert.rejects(
-          db.exec(`insert into public.owner_overrides (issue_key, owner_account_id) values ('PBSCR-1', 'x')`),
-          `${role} can write owner_overrides`,
+          db.exec(`insert into public.pace_owner_overrides (issue_key, owner_account_id) values ('PBSCR-1', 'x')`),
+          /permission denied/,
+          `${role} can write pace_owner_overrides`,
         )
       } finally {
         await db.exec('reset role')
@@ -270,11 +284,126 @@ async function main() {
     }
     await db.exec('set role service_role')
     try {
-      const r = await one<{ n: number }>(db, 'select count(*)::int as n from public.jira_issues')
+      const r = await one<{ n: number }>(db, 'select count(*)::int as n from public.pace_jira_issues')
       assert.equal(r.n, 2)
     } finally {
       await db.exec('reset role')
     }
+  })
+
+  await check('anon and authenticated cannot execute any pace_* function; service_role can', async () => {
+    for (const role of ['anon', 'authenticated']) {
+      await db.exec(`set role ${role}`)
+      try {
+        for (const [name, call] of FUNCTIONS) {
+          await assert.rejects(db.query(`select ${call}`), /permission denied/, `${role} can execute ${name}`)
+        }
+      } finally {
+        await db.exec('reset role')
+      }
+    }
+    await db.exec('set role service_role')
+    try {
+      for (const [, call] of FUNCTIONS) {
+        await db.query(`select ${call}`)
+      }
+    } finally {
+      await db.exec('reset role')
+    }
+    // PUBLIC has no EXECUTE either (Postgres grants it by default).
+    const r = await one<{ n: number }>(
+      db,
+      `select count(*)::int as n from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+       where n.nspname = 'public' and p.proname like 'pace\\_%' and has_function_privilege('public', p.oid, 'execute')`,
+    )
+    assert.equal(r.n, 0)
+  })
+
+  await check('pace_people rejects overlapping stints and allows adjacent ones', async () => {
+    try {
+      await db.exec(`
+        insert into public.pace_people (jira_account_id, front_teammate_id, display_name, role, active_from, active_to)
+        values ('acc-1', 'tea-1', 'Ana', 'qa', '2026-01-01', '2026-03-01'),
+               ('acc-1', 'tea-1', 'Ana', 'dev', '2026-03-01', null)`)
+      // Overlaps the open-ended second stint (same Jira id).
+      await assert.rejects(
+        db.exec(`insert into public.pace_people (jira_account_id, display_name, active_from, active_to)
+                 values ('acc-1', 'Ana', '2026-06-01', '2026-07-01')`),
+        /pace_people_jira_no_overlap/,
+      )
+      // Overlap on the Front id alone.
+      await assert.rejects(
+        db.exec(`insert into public.pace_people (front_teammate_id, display_name, active_from)
+                 values ('tea-1', 'Ana', '2026-02-15')`),
+        /pace_people_front_no_overlap/,
+      )
+      // A NULL active_from means since always, so it overlaps the first stint.
+      await assert.rejects(
+        db.exec(`insert into public.pace_people (jira_account_id, display_name, active_to)
+                 values ('acc-1', 'Ana', '2026-01-02')`),
+        /pace_people_jira_no_overlap/,
+      )
+      // Adjacent stint before the first one is fine; so is another person.
+      await db.exec(`
+        insert into public.pace_people (jira_account_id, display_name, active_from, active_to)
+        values ('acc-1', 'Ana', '2025-06-01', '2026-01-01'),
+               ('acc-2', 'Ben', '2026-01-01', null)`)
+      const cols = await db.query(
+        `select 1 from information_schema.columns
+         where table_schema = 'public' and table_name = 'pace_people' and column_name = 'updated_at'`,
+      )
+      assert.equal(cols.rows.length, 0, 'pace_people.updated_at should be gone')
+    } finally {
+      await db.exec('delete from public.pace_people')
+    }
+  })
+
+  await check('pace_jira_field_changes only accepts known field / field_id pairs', async () => {
+    const ins = (field: string, fieldId: string) =>
+      db.exec(`insert into public.pace_jira_field_changes (issue_key, history_id, field, field_id, changed_at)
+               values ('PBSCR-1', 'h-check', '${field}', '${fieldId}', now())`)
+    try {
+      await assert.rejects(ins('priority', 'priority'), /pace_jira_field_changes_field_check/)
+      await assert.rejects(ins('assignee', 'customfield_10028'), /pace_jira_field_changes_field_id_check/)
+      await assert.rejects(ins('developer', 'customfield_10028'), /pace_jira_field_changes_field_id_check/)
+      await assert.rejects(ins('story_points', 'story_points'), /pace_jira_field_changes_field_id_check/)
+      await ins('story_points', 'customfield_10028')
+      await ins('developer', 'customfield_10034')
+    } finally {
+      await db.exec(`delete from public.pace_jira_field_changes where history_id = 'h-check'`)
+    }
+  })
+
+  await check('pace_jira_issues rejects negative story points and has parent type/summary columns', async () => {
+    await assert.rejects(
+      db.exec(`insert into public.pace_jira_issues (issue_key, issue_id, project_key, created_at, updated_at, story_points)
+               values ('PBSCR-NEG', '1', 'PBSCR', now(), now(), -1)`),
+      /pace_jira_issues_story_points_check/,
+    )
+    await db.exec(`update public.pace_jira_issues set story_points = 0 where issue_key = 'APP-1'`)
+    await db.exec(`update public.pace_jira_issues set story_points = 5 where issue_key = 'APP-1'`)
+    const cols = await db.query<{ column_name: string; is_nullable: string }>(
+      `select column_name, is_nullable from information_schema.columns
+       where table_schema = 'public' and table_name = 'pace_jira_issues'
+         and column_name in ('parent_issue_type', 'parent_summary') order by 1`,
+    )
+    assert.deepEqual(cols.rows, [
+      { column_name: 'parent_issue_type', is_nullable: 'YES' },
+      { column_name: 'parent_summary', is_nullable: 'YES' },
+    ])
+  })
+
+  await check('pace_status_map seed does not bring back a deleted row on re-run', async () => {
+    await db.exec(`delete from public.pace_status_map where project_key = 'APP' and status_name = 'Staging Test'`)
+    await db.exec(sql)
+    const r = await one<{ n: number; gone: number }>(
+      db,
+      `select (select count(*)::int from public.pace_status_map) as n,
+              (select count(*)::int from public.pace_status_map where project_key = 'APP' and status_name = 'Staging Test') as gone`,
+    )
+    assert.deepEqual(r, { n: STATUS_MAP_SEED_ROWS - 1, gone: 0 })
+    await db.exec(`insert into public.pace_status_map (project_key, status_name, stage)
+                   values ('APP', 'Staging Test', 'qa_pass_candidate')`)
   })
 
   await check('pace_status_has_stage matches names case-insensitively, per project, and ids when set', async () => {
@@ -288,6 +417,9 @@ async function main() {
       ['PBSCR', null, 'Open', 'ready_candidate', true],
       ['APP', null, 'Open', 'ready_candidate', false],
       ['APP', null, 'to do', 'ready_candidate', true],
+      ['APP', null, 'In Progress', 'ready_candidate', true],
+      ['APP', null, 'In Progress', 'dev', true],
+      ['PBSCR', null, 'In Progress', 'ready_candidate', false],
       ['PBSCR', null, 'APP Code Review', 'code_review', false],
       ['APP', null, 'APP Code Review', 'code_review', true],
     ]
@@ -298,11 +430,11 @@ async function main() {
       assert.equal(r.ok, expected, `${project} ${name} -> ${stage}`)
     }
     // Once a status id is known, an id row matches by id regardless of name.
-    await db.exec(`insert into public.status_map (project_key, status_id, status_name, stage)
+    await db.exec(`insert into public.pace_status_map (project_key, status_id, status_name, stage)
                    values ('PBSCR', '10042', 'Quality Assurance (renamed)', 'qa')`)
     const r = await one<{ ok: boolean }>(db, `select public.pace_status_has_stage('PBSCR', '10042', 'QA v2', 'qa') as ok`)
     assert.equal(r.ok, true)
-    await db.exec(`delete from public.status_map where status_id = '10042'`)
+    await db.exec(`delete from public.pace_status_map where status_id = '10042'`)
   })
 
   for (const sessionTz of ['UTC', 'Asia/Manila']) {
@@ -329,8 +461,8 @@ async function main() {
       assert.equal(r.d, null, 'null input')
     })
 
-    await check('pace_business_days and pace_window skip business_holidays', async () => {
-      await db.exec(`insert into public.business_holidays (day, name) values ('2026-11-26', 'Thanksgiving')`)
+    await check('pace_business_days and pace_window skip pace_business_holidays', async () => {
+      await db.exec(`insert into public.pace_business_holidays (day, name) values ('2026-11-26', 'Thanksgiving')`)
       try {
         // Thanksgiving week: Mon-Fri minus Thursday.
         assert.equal(await bizDays(db, '2026-11-23 00:00 America/New_York', '2026-11-30 00:00 America/New_York'), 4)
@@ -340,7 +472,7 @@ async function main() {
           '2026-11-27T05:00:00.000Z',
         ])
       } finally {
-        await db.exec(`delete from public.business_holidays where day = '2026-11-26'`)
+        await db.exec(`delete from public.pace_business_holidays where day = '2026-11-26'`)
       }
       assert.equal(await bizDays(db, '2026-11-23 00:00 America/New_York', '2026-11-30 00:00 America/New_York'), 5)
     })
