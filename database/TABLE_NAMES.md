@@ -54,16 +54,18 @@ Read-only, over the 009 tables. Views are `security_invoker`; views and function
 | `pace_qa_backlog(grain, from, project, as_of)` | function | QA backlog over time per day or week, with passes and weeks of output |
 | `pace_qa_tester_passes(start, end, project)` | function | Passes, pushbacks, SP mix and Pace SP per tester (one row per roster stint) |
 | `pace_qa_team_passes(start, end, project)` | function | The same aggregates per roster team, off-roster authors under `Other` |
-| `pace_qa_wip(as_of, project)` | function | Issues in QA at `as_of`: R.Age (since the latest QA entry), Age (since the first), aging and critical flags, Ret. (pushbacks), assignee and developer names |
+| `pace_qa_wip(as_of, project)` | function | Issues in QA at `as_of` (exclusive, like a window end): R.Age (since the latest QA entry), Age (since the first), aging and critical flags, Ret. (pushbacks), assignee, developers (deduplicated) and the first developer |
 | `pace_qa_wip_by_epic(as_of, project)` | function | Epics with tickets in QA, ordered by aging count then ticket count |
 | `pace_time_to_done` | view | Per done issue: created → done, created → first QA, first QA → first pass (business days) |
 | `pace_time_to_done_summary(group_by, start, end, project)` | function | p50/p90 of those durations by type, project, priority or size |
 | `pace_qa_to_pass(start, end, project)` | function | Per issue with a pass in the window: first QA entry → that pass, with credit (roster stint) and Pace SP |
-| `pace_qa_period_window(kind, as_of)` | function | `pace_window()` kinds plus `week` (Monday → as_of) and `month` (1st → as_of) |
-| `pace_qa_snapshot_range(start, end, project)` | function | QA tab KPIs in one row: SP throughput, Pace SP, assigned volume, Q-Cycle, T-Cycle, R-Age, return rate, escaped defects, critical bugs open/resolved |
-| `pace_qa_snapshot(kind, as_of, project)` | function | The same row for a named window (`w7`, `prior_w7`, `w28`, `prior_w28`, `week`, `month`, ...) |
-| `pace_qa_leaderboard(period, as_of, project)` | function | Per tester for `today`, `week` or `month`: tickets, SP, first/repeat passes with SP, Pace SP, avg QA-to-pass, churn % |
-| `pace_qa_trend(grain, range, as_of, project)` | function | The snapshot row per day, week or month over `1m`, `3m` or `1y` |
+| `pace_qa_period_window(kind, as_of)` | function | `pace_window()` kinds plus `week` (= `w7`), `month` (= `w28`), `bd30` (30 business days back), `calendar_week` (Monday → as_of) and `calendar_month` (1st → as_of) |
+| `pace_qa_snapshot_range(start, end, project)` | function | QA tab KPIs in one row: SP throughput, Pace SP, assigned volume, Q-Cycle, T-Cycle, R-Age, return rate, escaped defects, critical bugs open/resolved, WIP count / SP / aging at the end |
+| `pace_qa_snapshot(kind, as_of, project)` | function | The same row for a named window (`w7`, `prior_w7`, `w28`, `prior_w28`, `week`, `month`, `bd30`, `calendar_week`, ...) |
+| `pace_qa_leaderboard(period, as_of, project)` | function | Per tester for any period kind (`today`, rolling `week` / `month`, `bd30`, `calendar_week`, ...): tickets, SP, first/repeat passes with SP, Pace SP, avg QA-to-pass, churn % |
+| `pace_qa_trend_periods(grain, range, as_of)` | function | The chart periods per day, week or month over `1m`, `3m` or `1y` (day over `1y` is rejected) |
+| `pace_qa_trend(grain, range, as_of, project)` | function | The snapshot row per period |
+| `pace_qa_tester_trend(account, grain, range, as_of, project)` | function | One tester per period: tickets, SP, Pace SP, first/repeat passes, avg QA-to-pass, pass and pushback events, return rate |
 | `pace_prd_ready_events` | view | First "ready for dev" move per ticket, with owner and roster status |
 | `pace_prd_ready_by_owner(start, end, project)` | function | Ready for Dev per owner and team, off-roster owners under `Other` |
 

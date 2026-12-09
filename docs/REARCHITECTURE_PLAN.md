@@ -181,11 +181,23 @@ Each definition below becomes one SQL view. **Bold** items need a decision (see 
 - **Pass:** a move from `Quality Assurance` directly to a pass status during the window. Pass statuses: **`Push Staging`, `Done`** (the n8n daily branch). The app also counts `Push Production` and `Staging Test`, and n8n's weekly windows count only `Push Staging`. **To confirm.**
 - **Credit:** the QA member who made the pass move (n8n rule). The app credits whoever moved the ticket *into* QA, which is usually the developer, so that rule is dropped.
 - **Pushback:** a move from `Quality Assurance` to `In Progress`. Pass count = pushbacks + 1. Pace SP = SP / pass count (both implementations agree).
-- **Cycle times:** in business days, America/New_York. To-QA = created → first QA entry. QA-to-pass = first QA entry → the pass move in the window, not the latest pass in the ticket's whole history.
+- **Cycle times:** in business days, America/New_York. To-QA (Q-Cycle) = created → first QA entry, averaged over the tickets in QA at the window end (as the app). QA-to-pass = first QA entry → the pass move in the window, not the latest pass in the ticket's whole history.
 - **WIP and aging:** tickets currently in QA, with a project filter (n8n's has none). Aging = ≥ 3 business days since the latest QA entry.
 - **Critical:** aging tickets with priority High or Highest.
-- **Escaped defects** (app only): a move from a final status back to `In Progress`. Keep it.
+- **Escaped defects** (app only): a move from a final status back to the status named `In Progress` (other dev statuses do not count). Keep it.
+- **Critical bugs open / resolved** (app): escaped-defect tickets with priority Critical or Highest; resolved = in a done status at the window end, open = not.
+- **Periods:** the leaderboard's and snapshot's `week` / `month` are rolling 7 / 28 business days (as the app); `calendar_week` / `calendar_month` keep Monday / the 1st. `bd30` = the last 30 business days (daily-performance cards).
 - **RAG:** coded thresholds, not decided by an LLM.
+
+Differences from the current app (migration 010 header has the same list):
+- Credit goes to the author of the pass move (app: whoever moved the ticket into QA).
+- Aging = ≥ 3 business days since the latest QA entry (app: > 3 since the first QA entry).
+- The critical WIP list = aging tickets with priority High/Highest (app: Critical/Highest).
+- Pass = the `qa_pass` stage only, `Push Staging` and `Done` (app also counts `Push Production` / `Staging Test`). Open question §8 q6.
+- T-Cycle = created → first Done (app: latest QA entry → Done). Open question for Marx.
+- R-Age = latest QA entry → pushback, averaged over pushbacks (app averages escaped-defect tickets). Open question.
+- Leaderboard first pass = no pushback in the ticket's current QA cycle (app: none ever).
+- Leaderboard cycle = first QA entry → the pass (app hard-codes 0).
 
 Bugs to avoid in the port, from the n8n QA workflow:
 - The completion date is taken from the last QA *entry*.
