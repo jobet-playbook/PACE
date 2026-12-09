@@ -1,8 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  typescript: {
-    ignoreBuildErrors: true,
-  },
+  // PGlite backs the dev-only fixture data source (lib/pace/pglite-dev.ts).
+  serverExternalPackages: ['@electric-sql/pglite'],
   images: {
     unoptimized: true,
   },

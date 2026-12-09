@@ -567,7 +567,11 @@ export class DocumentationWorkflowProcessor {
    * Windows: w7 (last 7d), prior_w7 (7–14d ago), w28 (last 28d).
    */
   async processAll(mode: 'full' | 'incremental' = 'full'): Promise<DocData> {
-    let w7Tickets, priorW7Tickets, w28Tickets, exclusions, wipTickets
+    let w7Tickets: Awaited<ReturnType<typeof this.fetchFinalTickets>>
+    let priorW7Tickets: typeof w7Tickets
+    let w28Tickets: typeof w7Tickets
+    let exclusions: Awaited<ReturnType<typeof this.fetchPushbackTickets>>
+    let wipTickets
 
     if (mode === 'incremental') {
       console.log('📊 [Doc] Incremental mode — fetching w7 + WIP only')

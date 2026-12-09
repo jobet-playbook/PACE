@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pace C3: current dashboard, calmer</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif}
+.n{font-variant-numeric:tabular-nums}
+.card{border-radius:12px;padding:22px 24px}
+.card h2{margin:0;font-size:16px;font-weight:600;letter-spacing:-.01em}
+.card .ans{margin:6px 0 0;font-size:14px;line-height:1.5}
+table{width:100%;border-collapse:collapse}
+th{font-weight:500;font-size:12px;text-align:left;padding:10px 12px;text-transform:uppercase;letter-spacing:.04em}
+td{font-size:14px;padding:12px}
+button{font:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="min-height:2380px;background:{{th.bg}};color:{{th.text}}">
+
+  <header style="background:{{th.panel}};border-bottom:1px solid {{th.border}}">
+    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding:14px 32px 0">
+      <span style="font-weight:700;font-size:18px;display:flex;align-items:center;gap:10px"><span style="width:14px;height:14px;border-radius:4px;background:{{th.accent}}"></span>PACE Dashboard</span>
+      <span style="font-size:13px;color:{{th.muted}}">Wednesday, Dec 9 · updated 7:02 AM ET</span>
+      <div style="margin-left:auto;display:flex;gap:8px">
+        <button aria-label="Switch light or dark mode" style="min-height:36px;padding:0 12px;border:1px solid {{th.border}};border-radius:8px;background:{{th.panel}};color:{{th.text}};font-size:13px">{{th.toggle}}</button>
+        <button style="min-height:36px;padding:0 12px;border:1px solid {{th.border}};border-radius:8px;background:{{th.panel}};color:{{th.text}};font-size:13px">Sign out</button>
+      </div>
+    </div>
+    <nav aria-label="PACE areas" style="display:flex;flex-wrap:wrap;gap:2px;padding:10px 24px 0">
+      <sc-for list="{{tabs}}" as="t" hint-placeholder-count="8">
+        <a href="#" aria-current="{{t.cur}}" style="min-height:44px;display:flex;align-items:center;gap:8px;padding:0 14px;font-size:14px;font-weight:{{t.fw}};color:{{t.fg}};text-decoration:none;box-shadow:inset 0 -2px 0 {{t.line}}"><span style="display:{{t.badgeDisp}};min-width:22px;height:22px;border-radius:6px;align-items:center;justify-content:center;font-size:12px;font-weight:700;background:{{t.bBg}};color:{{t.bFg}}">{{t.letter}}</span>{{t.l}}</a>
+      </sc-for>
+    </nav>
+  </header>
+
+  <div style="max-width:1240px;margin:0 auto;padding:26px 32px 48px;display:flex;flex-direction:column;gap:22px">
+
+    <div style="display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 24px">
+      <div>
+        <h1 style="margin:0;font-size:26px;font-weight:700;letter-spacing:-.02em">QA PACE</h1>
+        <p style="margin:4px 0 0;font-size:14px;color:{{th.muted}}">Daily QA performance · PBSCR + APP</p>
+      </div>
+      <div style="margin-left:auto;display:flex;flex-wrap:wrap;gap:8px">
+        <button style="min-height:36px;display:flex;align-items:center;gap:6px;padding:0 14px;border:1px solid {{th.border}};border-radius:18px;background:{{th.panel}};color:{{th.text}};font-size:13px"><span style="color:{{th.muted}}">Team member</span>Everyone ▾</button>
+        <button style="min-height:36px;display:flex;align-items:center;gap:6px;padding:0 14px;border:1px solid {{th.border}};border-radius:18px;background:{{th.panel}};color:{{th.text}};font-size:13px"><span style="color:{{th.muted}}">Project</span>All ▾</button>
+      </div>
+    </div>
+
+    <div role="tablist" aria-label="QA views" style="display:flex;flex-wrap:wrap;gap:4px;padding:4px;border-radius:10px;background:{{th.sunken}};align-self:flex-start">
+      <sc-for list="{{subtabs}}" as="s" hint-placeholder-count="5">
+        <button role="tab" aria-selected="{{s.sel}}" style="min-height:36px;display:flex;align-items:center;gap:8px;padding:0 16px;border:0;border-radius:8px;background:{{s.bg}};color:{{s.fg}};font-size:14px;font-weight:{{s.fw}};box-shadow:{{s.sh}}">{{s.l}}<span style="display:{{s.cDisp}};min-width:20px;padding:0 6px;height:20px;border-radius:10px;align-items:center;justify-content:center;font-size:12px;font-weight:600;background:{{th.badBg}};color:{{th.bad}}">{{s.c}}</span></button>
+      </sc-for>
+    </div>
+
+    <section aria-label="Today's snapshot">
+      <div style="display:flex;align-items:baseline;gap:12px;margin-bottom:12px">
+        <h2 style="margin:0;font-size:16px;font-weight:600">Today's snapshot</h2>
+        <span style="font-size:13px;color:{{th.muted}}">Last 7 days, with the last 28 days and the prior period for context</span>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px">
+        <sc-for list="{{snap}}" as="k" hint-placeholder-count="4">
+          <div class="card" style="background:{{th.panel}};border:1px solid {{th.border}};padding:18px 20px">
+            <div style="font-size:13px;color:{{th.muted}}">{{k.l}}</div>
+            <div style="display:flex;align-items:baseline;gap:8px;margin-top:6px"><span class="n" style="font-size:32px;font-weight:700;letter-spacing:-.02em">{{k.v}}</span><span style="font-size:13px;color:{{th.muted}}">{{k.u}}</span></div>
+            <div style="font-size:13px;margin-top:4px;color:{{k.c}}">{{k.d}}</div>
+            <div class="n" style="font-size:12px;margin-top:10px;padding-top:10px;border-top:1px solid {{th.border}};color:{{th.muted}}">{{k.m}}</div>
+          </div>
+        </sc-for>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:14px;margin-top:14px">
+        <div class="card" style="background:{{th.panel}};border:1px solid {{th.border}};padding:18px 20px">
+          <div style="display:flex;align-items:baseline;justify-content:space-between"><span style="font-size:13px;color:{{th.muted}}">Cycle times · business days, median</span><span style="font-size:12px;color:{{th.muted}}">vs prior 7d</span></div>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:12px">
+            <sc-for list="{{cycles}}" as="c" hint-placeholder-count="3">
+              <div><div style="font-size:12px;font-weight:600;color:{{th.muted}}">{{c.l}}</div><div class="n" style="font-size:24px;font-weight:700;margin-top:4px">{{c.v}}</div><div style="font-size:12px;color:{{c.c}}">{{c.d}}</div><div style="font-size:12px;color:{{th.muted}};margin-top:2px">{{c.h}}</div></div>
+            </sc-for>
+          </div>
+        </div>
+        <div class="card" style="background:{{th.panel}};border:1px solid {{th.border}};padding:18px 20px">
+          <div style="display:flex;align-items:baseline;justify-content:space-between"><span style="font-size:13px;color:{{th.muted}}">Quality · last 28 days</span><a href="#" style="font-size:13px;color:{{th.link}}">Escaped bugs →</a></div>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:12px">
+            <div><div style="font-size:12px;font-weight:600;color:{{th.muted}}">Escaped defects</div><div class="n" style="font-size:24px;font-weight:700;margin-top:4px">3</div><div style="font-size:12px;color:{{th.muted}}">2 in prior 28d</div></div>
+            <div><div style="font-size:12px;font-weight:600;color:{{th.muted}}">Crit bugs open</div><div class="n" style="font-size:24px;font-weight:700;margin-top:4px;color:{{th.bad}}">2</div><div style="font-size:12px;color:{{th.muted}}">oldest 4 BD</div></div>
+            <div><div style="font-size:12px;font-weight:600;color:{{th.muted}}">Crit bugs resolved</div><div class="n" style="font-size:24px;font-weight:700;margin-top:4px">7</div><div style="font-size:12px;color:{{th.muted}}">median 1.5 BD</div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" style="background:{{th.panel}};border:1px solid {{th.border}}">
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px">
+        <h2>Trend</h2>
+        <div role="group" aria-label="Series" style="display:flex;flex-wrap:wrap;gap:6px">
+          <sc-for list="{{series}}" as="s" hint-placeholder-count="5"><button style="min-height:32px;padding:0 12px;border-radius:16px;border:1px solid {{s.bd}};background:{{s.bg}};color:{{s.fg}};font-size:13px">{{s.l}}</button></sc-for>
+        </div>
+        <div style="margin-left:auto;display:flex;gap:12px">
+          <div role="group" aria-label="Range" style="display:flex;gap:2px;padding:3px;border-radius:8px;background:{{th.sunken}}"><sc-for list="{{ranges}}" as="r"><button style="min-height:28px;padding:0 10px;border:0;border-radius:6px;background:{{r.bg}};color:{{r.fg}};font-size:12px;font-weight:{{r.fw}}">{{r.l}}</button></sc-for></div>
+          <div role="group" aria-label="Grain" style="display:flex;gap:2px;padding:3px;border-radius:8px;background:{{th.sunken}}"><sc-for list="{{grains}}" as="r"><button style="min-height:28px;padding:0 10px;border:0;border-radius:6px;background:{{r.bg}};color:{{r.fg}};font-size:12px;font-weight:{{r.fw}}">{{r.l}}</button></sc-for></div>
+        </div>
+      </div>
+      <p class="ans" style="color:{{th.muted}}">SP throughput per week. <b style="color:{{th.text}};font-weight:600">Steady at about 120 SP</b>, with a dip in the week of Nov 24 (holiday).</p>
+      <div role="img" aria-label="Weekly SP throughput over 3 months, between 98 and 134 SP, dipping to 72 in late November" style="position:relative;height:200px;margin-top:16px;border-bottom:1px solid {{th.border}};background:linear-gradient({{th.grid}},{{th.grid}}) 0 50px/100% 1px no-repeat,linear-gradient({{th.grid}},{{th.grid}}) 0 100px/100% 1px no-repeat,linear-gradient({{th.grid}},{{th.grid}}) 0 150px/100% 1px no-repeat">
+        <svg viewBox="0 0 260 200" preserveAspectRatio="none" aria-hidden="true" style="position:absolute;inset:0;width:100%;height:100%"><polygon fill="{{th.accentWash}}" points="{{trendArea}}"/><polyline fill="none" stroke="{{th.accent}}" stroke-width="2.5" vector-effect="non-scaling-stroke" stroke-linejoin="round" points="{{trendLine}}"/></svg>
+        <span class="n" style="position:absolute;left:0;top:42px;font-size:11px;color:{{th.muted}}">150</span><span class="n" style="position:absolute;left:0;top:92px;font-size:11px;color:{{th.muted}}">100</span><span class="n" style="position:absolute;left:0;top:142px;font-size:11px;color:{{th.muted}}">50</span>
+      </div>
+      <div class="n" style="display:flex;justify-content:space-between;font-size:12px;color:{{th.muted}};margin-top:8px"><span>Sep 8</span><span>Oct 20</span><span>Dec 1</span></div>
+    </section>
+
+    <section class="card" style="background:{{th.panel}};border:1px solid {{th.border}}">
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px">
+        <h2>Leaderboard</h2>
+        <div role="group" aria-label="Period" style="display:flex;gap:2px;padding:3px;border-radius:8px;background:{{th.sunken}}"><sc-for list="{{periods}}" as="r"><button style="min-height:30px;padding:0 12px;border:0;border-radius:6px;background:{{r.bg}};color:{{r.fg}};font-size:13px;font-weight:{{r.fw}}">{{r.l}}</button></sc-for></div>
+        <span style="margin-left:auto;font-size:13px;color:{{th.muted}}"><b style="color:{{th.good}}">FP</b> first pass · <b style="color:{{th.rp}}">RP</b> repeat pass</span>
+      </div>
+      <div style="overflow-x:auto;margin-top:12px">
+        <table>
+          <thead><tr>
+            <th style="color:{{th.muted}};border-bottom:1px solid {{th.border}};width:40px">#</th>
+            <th style="color:{{th.muted}};border-bottom:1px solid {{th.border}}">Tester</th>
+            <th style="color:{{th.muted}};border-bottom:1px solid {{th.border}};text-align:right">Tix</th>
+            <th style="color:{{th.muted}};border-bottom:1px solid {{th.border}};text-align:right">SP</th>
+            <th style="color:{{th.muted}};border-bottom:1px solid {{th.border}};width:28%">FP / RP</th>
+            <th style="color:{{th.muted}};border-bottom:1px solid {{th.border}};text-align:right">Avg cycle</th>
+            <th style="color:{{th.muted}};border-bottom:1px solid {{th.border}};text-align:right">Churn</th>
+          </tr></thead>
+          <tbody><sc-for list="{{board}}" as="b" hint-placeholder-count="6">
+            <tr style="background:{{b.rowBg}}">
+              <td class="n" style="border-bottom:1px solid {{th.border}};color:{{th.muted}};font-weight:600">{{b.rank}}</td>
+              <td style="border-bottom:1px solid {{th.border}};font-weight:{{b.fw}}">{{b.name}} <span style="font-size:12px;color:{{th.muted}}">{{b.g}}</span></td>
+              <td class="n" style="border-bottom:1px solid {{th.border}};text-align:right">{{b.tix}}</td>
+              <td class="n" style="border-bottom:1px solid {{th.border}};text-align:right;font-weight:600">{{b.sp}}</td>
+              <td style="border-bottom:1px solid {{th.border}}"><div style="display:flex;align-items:center;gap:10px"><div style="flex:1;display:flex;height:8px;border-radius:4px;overflow:hidden;background:{{th.track}}"><div style="width:{{b.wfp}};background:{{th.good}}"></div><div style="width:{{b.wrp}};background:{{th.rp}}"></div></div><span class="n" style="font-size:13px;white-space:nowrap"><span style="color:{{th.good}}">{{b.fp}}</span> / <span style="color:{{th.rp}}">{{b.rp}}</span></span></div></td>
+              <td class="n" style="border-bottom:1px solid {{th.border}};text-align:right">{{b.cyc}}</td>
+              <td class="n" style="border-bottom:1px solid {{th.border}};text-align:right;color:{{b.churnC}}">{{b.churn}}</td>
+            </tr>
+          </sc-for></tbody>
+        </table>
+      </div>
+      <a href="#" style="display:inline-flex;align-items:center;min-height:40px;margin-top:8px;font-size:14px;color:{{th.link}}">Open each tester's card in Individual →</a>
+    </section>
+
+    <div style="display:flex;align-items:baseline;gap:12px;margin-top:8px">
+      <h2 style="margin:0;font-size:16px;font-weight:600">Deeper views</h2>
+      <span style="font-size:13px;color:{{th.muted}}">The four questions from AI-1289, each answered in one line</span>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(460px,1fr));gap:22px;margin-top:-8px">
+
+      <section class="card" style="background:{{th.panel}};border:1px solid {{th.border}}">
+        <h2>Is QA keeping up?</h2>
+        <p class="ans" style="color:{{th.muted}}">Not quite. The backlog grew from 18 to 46 since June; <b style="color:{{th.text}};font-weight:600">21 tickets have waited more than 5 days</b>.</p>
+        <div role="img" aria-label="Weekly QA backlog by age with passes line" style="position:relative;height:140px;margin-top:16px;border-bottom:1px solid {{th.border}}">
+          <div style="position:absolute;inset:0;display:flex;align-items:flex-end;gap:5px">
+            <sc-for list="{{bars}}" as="b" hint-placeholder-count="24"><div style="flex:1;display:flex;flex-direction:column"><div style="height:{{b.hNew}};background:{{th.barNew}};border-radius:2px 2px 0 0"></div><div style="height:{{b.hOld}};background:{{th.warn}}"></div></div></sc-for>
+          </div>
+          <svg viewBox="0 0 240 140" preserveAspectRatio="none" aria-hidden="true" style="position:absolute;inset:0;width:100%;height:100%"><polyline fill="none" stroke="{{th.text}}" stroke-width="1.75" vector-effect="non-scaling-stroke" points="{{outLine}}"/></svg>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:16px;font-size:12px;color:{{th.muted}};margin-top:10px">
+          <span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:{{th.barNew}};margin-right:6px"></span>≤ 5 days</span>
+          <span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:{{th.warn}};margin-right:6px"></span>&gt; 5 days</span>
+          <span><span style="display:inline-block;width:14px;height:2px;background:{{th.text}};margin-right:6px;vertical-align:middle"></span>Passed that week</span>
+          <span style="margin-left:auto">1.2 weeks of output</span>
+        </div>
+      </section>
+
+      <section class="card" style="background:{{th.panel}};border:1px solid {{th.border}}">
+        <h2>Who takes the big tickets?</h2>
+        <p class="ans" style="color:{{th.muted}}">Jordan B and Sush pass about <b style="color:{{th.text}};font-weight:600">twice the share</b> of 8+ SP tickets the PH team does.</p>
+        <div style="display:flex;flex-direction:column;gap:16px;margin-top:18px">
+          <sc-for list="{{groups}}" as="g" hint-placeholder-count="2">
+            <div>
+              <div style="display:flex;justify-content:space-between;font-size:14px"><span style="font-weight:600">{{g.name}}</span><span style="color:{{th.muted}}">{{g.passes}}</span></div>
+              <div style="display:grid;grid-template-columns:36px 1fr 44px;align-items:center;gap:10px;margin-top:8px;font-size:13px">
+                <span style="color:{{th.muted}}">8+</span><div style="height:10px;border-radius:5px;background:{{th.track}}"><div style="height:10px;border-radius:5px;width:{{g.w8}};background:{{th.accent}}"></div></div><span class="n" style="text-align:right">{{g.p8}}</span>
+                <span style="color:{{th.muted}}">13+</span><div style="height:10px;border-radius:5px;background:{{th.track}}"><div style="height:10px;border-radius:5px;width:{{g.w13}};background:{{th.accentSoft}}"></div></div><span class="n" style="text-align:right">{{g.p13}}</span>
+              </div>
+            </div>
+          </sc-for>
+        </div>
+      </section>
+
+      <section class="card" style="background:{{th.panel}};border:1px solid {{th.border}}">
+        <h2>Where is work stuck?</h2>
+        <p class="ans" style="color:{{th.muted}}">Epics with the most tickets aging in QA (more than 3 business days).</p>
+        <div style="display:flex;flex-direction:column;margin-top:12px">
+          <sc-for list="{{epics}}" as="e" hint-placeholder-count="4">
+            <div style="display:grid;grid-template-columns:minmax(0,1fr) 120px 64px;gap:12px;align-items:center;min-height:44px;border-bottom:1px solid {{th.border}};font-size:14px">
+              <span>{{e.name}}</span>
+              <div style="display:flex;height:8px;border-radius:4px;overflow:hidden;background:{{th.track}}"><sc-for list="{{e.segs}}" as="s"><div style="width:{{s.w}};background:{{s.c}}"></div></sc-for></div>
+              <span class="n" style="text-align:right"><b style="color:{{e.agingC}}">{{e.aging}}</b> <span style="color:{{th.muted}}">/ {{e.n}}</span></span>
+            </div>
+          </sc-for>
+        </div>
+        <a href="#" style="display:inline-flex;align-items:center;min-height:40px;margin-top:6px;font-size:14px;color:{{th.link}}">See tickets in Issues →</a>
+      </section>
+
+      <section class="card" style="background:{{th.panel}};border:1px solid {{th.border}}">
+        <h2>How long does done take?</h2>
+        <p class="ans" style="color:{{th.muted}}">T-Cycle median by type. <b style="color:{{th.text}};font-weight:600">Stories take about twice as long as bugs.</b></p>
+        <div role="group" aria-label="Break down by" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:14px">
+          <sc-for list="{{splits}}" as="s" hint-placeholder-count="4"><button style="min-height:30px;padding:0 12px;border-radius:8px;border:1px solid {{s.bd}};background:{{s.bg}};color:{{s.fg}};font-size:13px">{{s.l}}</button></sc-for>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:12px;margin-top:16px">
+          <sc-for list="{{ttd}}" as="t" hint-placeholder-count="3">
+            <div style="display:grid;grid-template-columns:56px 1fr 96px;align-items:center;gap:12px;font-size:14px"><span>{{t.l}}</span><div style="height:10px;border-radius:5px;background:{{th.track}}"><div style="height:10px;border-radius:5px;width:{{t.w}};background:{{th.accent}}"></div></div><span class="n" style="text-align:right"><b style="font-weight:600">{{t.v}}</b> <span style="color:{{th.muted}}">{{t.n}}</span></span></div>
+          </sc-for>
+        </div>
+      </section>
+    </div>
+
+    <section class="card" style="background:{{th.panel}};border:1px solid {{th.border}};margin-top:8px">
+      <div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 16px">
+        <h2>Issues tab preview · Aging in QA (age &gt; 3 BD)</h2>
+        <span style="font-size:13px;color:{{th.muted}}">Same columns as today, more room</span>
+      </div>
+      <div style="overflow-x:auto;margin-top:12px">
+        <table>
+          <thead><tr>
+            <th style="color:{{th.muted}};border-bottom:1px solid {{th.border}}">Key</th>
+            <th style="color:{{th.muted}};border-bottom:1px solid {{th.border}};text-align:right">Age</th>
+            <th style="color:{{th.muted}};border-bottom:1px solid {{th.border}};text-align:right">R.Age</th>
+            <th style="color:{{th.muted}};border-bottom:1px solid {{th.border}};text-align:right">SP</th>
+            <th style="color:{{th.muted}};border-bottom:1px solid {{th.border}}">Assignee</th>
+            <th style="color:{{th.muted}};border-bottom:1px solid {{th.border}}">Developer</th>
+            <th style="color:{{th.muted}};border-bottom:1px solid {{th.border}};text-align:right">Ret.</th>
+            <th style="color:{{th.muted}};border-bottom:1px solid {{th.border}}">Status</th>
+            <th style="color:{{th.muted}};border-bottom:1px solid {{th.border}}">Summary</th>
+          </tr></thead>
+          <tbody><sc-for list="{{issues}}" as="i" hint-placeholder-count="4">
+            <tr>
+              <td style="border-bottom:1px solid {{th.border}}"><a href="#" style="color:{{th.link}}">{{i.key}}</a></td>
+              <td class="n" style="border-bottom:1px solid {{th.border}};text-align:right;font-weight:600;color:{{i.ageC}}">{{i.age}}</td>
+              <td class="n" style="border-bottom:1px solid {{th.border}};text-align:right">{{i.rage}}</td>
+              <td class="n" style="border-bottom:1px solid {{th.border}};text-align:right">{{i.sp}}</td>
+              <td style="border-bottom:1px solid {{th.border}}">{{i.who}}</td>
+              <td style="border-bottom:1px solid {{th.border}};color:{{th.muted}}">{{i.dev}}</td>
+              <td class="n" style="border-bottom:1px solid {{th.border}};text-align:right">{{i.ret}}</td>
+              <td style="border-bottom:1px solid {{th.border}}"><span style="display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:12px;font-size:12px;font-weight:600;background:{{i.sBg}};color:{{i.sFg}}">{{i.st}}</span></td>
+              <td style="border-bottom:1px solid {{th.border}};color:{{th.muted}}">{{i.sum}}</td>
+            </tr>
+          </sc-for></tbody>
+        </table>
+      </div>
+    </section>
+
+    <p style="margin:0;font-size:12px;color:{{th.muted}}">Sample data. Placeholder names and keys.</p>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"text","default":"light"},"$preview":{"width":1440,"height":2380}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dark = (this.props.theme ?? 'light') === 'dark';
+    const th = dark ? {
+      bg: '#0F1115', panel: '#171A21', sunken: '#0F1115', border: '#2A2F3A', grid: '#232833', track: '#232833',
+      text: '#E8EAED', muted: '#9AA1AC', link: '#FDBA74', accent: '#FB923C', accentSoft: '#9A4A12', accentWash: 'rgba(251,146,60,.14)',
+      barNew: '#5B4632', warn: '#F59E0B', bad: '#F87171', badBg: 'rgba(248,113,113,.15)', good: '#4ADE80', rp: '#FB923C',
+      rowTop: 'rgba(251,146,60,.08)', tabOn: '#E8EAED', pillOnBg: '#262B35', toggle: '☀ Light'
+    } : {
+      bg: '#F7F7F8', panel: '#FFFFFF', sunken: '#F1F1F3', border: '#E6E6EA', grid: '#EFEFF2', track: '#EFEFF2',
+      text: '#16181D', muted: '#5C6270', link: '#C2410C', accent: '#E8711E', accentSoft: '#F6B98A', accentWash: 'rgba(232,113,30,.10)',
+      barNew: '#F3D3B8', warn: '#D97706', bad: '#DC2626', badBg: '#FEE2E2', good: '#15803D', rp: '#C2410C',
+      rowTop: '#FFF7ED', tabOn: '#16181D', pillOnBg: '#FFFFFF', toggle: '☾ Dark'
+    };
+    const pct = (v, max) => Math.round(v / max * 100) + '%';
+    const chip = on => on ? { bd: th.accent, bg: th.accent, fg: '#FFFFFF' } : { bd: th.border, bg: th.panel, fg: th.text };
+    const seg = on => on ? { bg: th.pillOnBg, fg: th.text, fw: 600 } : { bg: 'transparent', fg: th.muted, fw: 400 };
+
+    const tabDefs = [['', 'TRIPS Summary'], ['T', 'Testing / QA'], ['P', 'PRD / Docs'], ['R', 'Code Review'], ['I', 'Infrastructure'], ['S', 'Support'], ['', 'Client.MD'], ['', 'Data Model']];
+    const tabs = tabDefs.map(([letter, l], i) => {
+      const on = i === 1;
+      return { letter, l, cur: on ? 'page' : 'false', fw: on ? 600 : 500, fg: on ? th.tabOn : th.muted, line: on ? th.accent : 'transparent',
+        badgeDisp: letter ? 'inline-flex' : 'none', bBg: on ? th.accent : th.sunken, bFg: on ? '#FFFFFF' : th.muted };
+    });
+    const subtabs = [['Team', ''], ['Individual', ''], ['Issues', '12'], ['Escaped bugs', ''], ['AI insights', '']].map(([l, c], i) => ({
+      l, c, cDisp: c ? 'inline-flex' : 'none', sel: i === 0 ? 'true' : 'false',
+      bg: i === 0 ? th.pillOnBg : 'transparent', fg: i === 0 ? th.text : th.muted, fw: i === 0 ? 600 : 500,
+      sh: i === 0 ? '0 1px 2px rgba(0,0,0,.08)' : 'none'
+    }));
+
+    const tw = [118, 124, 109, 131, 127, 120, 134, 122, 116, 128, 72, 119, 125];
+    const x = i => (i * 260 / (tw.length - 1)).toFixed(1);
+    const y = v => (200 - v).toFixed(1);
+    const trendLine = tw.map((v, i) => x(i) + ',' + y(v)).join(' ');
+    const trendArea = '0,200 ' + trendLine + ' 260,200';
+
+    const newV = [14,16,15,17,18,16,19,20,18,21,20,19,22,21,20,22,23,21,22,24,23,22,24,25];
+    const oldV = [4,5,4,6,5,7,6,8,9,8,10,11,10,12,13,12,14,15,16,15,17,19,18,21];
+    const outV = [30,32,29,34,33,36,35,31,38,36,39,38,36,35,37,38,36,39,37,36,38,37,39,38];
+    const k = 2.9;
+    const bars = newV.map((n, i) => ({ hNew: (n * k).toFixed(1) + 'px', hOld: (oldV[i] * k).toFixed(1) + 'px' }));
+    const outLine = outV.map((v, i) => (5 + i * 10) + ',' + (140 - v * k).toFixed(1)).join(' ');
+
+    const ages = [th.barNew, th.warn, th.bad];
+    const ep = (name, n, mix) => {
+      const aging = mix[1] + mix[2];
+      return { name, n, aging, agingC: aging >= 3 ? th.bad : aging > 0 ? th.warn : th.muted,
+        segs: mix.map((m, i) => ({ w: pct(m, 9), c: ages[i] })) };
+    };
+    const row = (rank, name, g, tix, sp, fp, rp, cyc, churn) => ({
+      rank, name, g, tix, sp, fp, rp, cyc: cyc + ' d', churn: churn + '%',
+      wfp: pct(fp, fp + rp), wrp: pct(rp, fp + rp), churnC: churn >= 20 ? th.bad : th.text,
+      rowBg: rank === 1 ? th.rowTop : 'transparent', fw: rank === 1 ? 600 : 400
+    });
+    const pill = st => st === 'QA' ? (dark ? ['rgba(251,146,60,.18)', '#FDBA74'] : ['#FFEDD5', '#9A3412'])
+      : st === 'Code Review' ? (dark ? ['rgba(45,212,191,.15)', '#5EEAD4'] : ['#CCFBF1', '#115E59'])
+      : (dark ? ['#262B35', '#C9CDD4'] : ['#F1F1F3', '#3F4451']);
+    const iss = (key, age, rage, sp, who, dev, ret, st, sum) => {
+      const [sBg, sFg] = pill(st);
+      return { key, age: age + ' d', rage: rage + ' d', sp, who, dev, ret, st, sum, sBg, sFg, ageC: age > 10 ? th.bad : age > 5 ? th.warn : th.text };
+    };
+
+    return {
+      th, tabs, subtabs, trendLine, trendArea, bars, outLine,
+      snap: [
+        { l: 'SP throughput', v: '122', u: 'SP · 7d', d: '↑ 6 vs prior 7d', c: th.good, m: '28d: 471 SP · prior 28d: 455' },
+        { l: 'QA PACE', v: '96', u: 'pace SP · 7d', d: '↑ 4 vs prior 7d', c: th.good, m: '28d: 372 · prior 28d: 366' },
+        { l: 'Assigned to QA', v: '41', u: 'tickets · 7d', d: '↑ 9 vs prior 7d', c: th.warn, m: '148 SP · 28d: 152 tickets' },
+        { l: 'Return rate', v: '14%', u: '7d', d: '↓ 3 pts vs prior 7d', c: th.good, m: '28d: 16% · prior 28d: 18%' }
+      ],
+      cycles: [
+        { l: 'Q-Cycle', v: '2.1', d: '↓ 0.4', c: th.good, h: 'created → QA' },
+        { l: 'T-Cycle', v: '6.5', d: '↓ 0.8', c: th.good, h: 'created → done' },
+        { l: 'R-Age', v: '1.8', d: '↑ 0.3', c: th.bad, h: 'QA pushback age' }
+      ],
+      series: ['SP throughput', 'Pace', 'Cycle time', 'Volume', 'Return rate'].map((l, i) => ({ l, ...chip(i === 0) })),
+      ranges: ['1m', '3m', '1y'].map((l, i) => ({ l, ...seg(i === 1) })),
+      grains: ['Daily', 'Weekly', 'Monthly'].map((l, i) => ({ l, ...seg(i === 1) })),
+      periods: ['Today', 'This week', 'This month'].map((l, i) => ({ l, ...seg(i === 1) })),
+      board: [
+        row(1, 'Jordan B', 'US', 9, 46, 8, 1, 1.6, 8),
+        row(2, '[PH tester 1]', 'PH', 12, 31, 10, 2, 1.9, 12),
+        row(3, 'Sush', 'US', 7, 29, 6, 1, 2.2, 10),
+        row(4, '[PH tester 2]', 'PH', 10, 24, 7, 3, 2.4, 21),
+        row(5, '[PH tester 3]', 'PH', 8, 19, 7, 1, 2.0, 9),
+        row(6, '[PH tester 4]', 'PH', 6, 13, 4, 2, 2.8, 24)
+      ],
+      groups: [
+        { name: 'Jordan B and Sush', passes: '71 passes', p8: '32%', p13: '11%', w8: pct(32, 40), w13: pct(11, 40) },
+        { name: 'PH team', passes: '141 passes', p8: '18%', p13: '6%', w8: pct(18, 40), w13: pct(6, 40) }
+      ],
+      epics: [ep('No epic', 9, [5, 2, 2]), ep('[Epic 1]', 7, [3, 3, 1]), ep('[Epic 2]', 5, [3, 2, 0]), ep('[Epic 4]', 3, [2, 1, 0])],
+      splits: ['Type', 'Priority', 'Project', 'Size'].map((l, i) => ({ l, ...chip(i === 0) })),
+      ttd: [
+        { l: 'Story', v: '7.9 d', n: '· 212', w: pct(7.9, 10) },
+        { l: 'Bug', v: '3.6 d', n: '· 304', w: pct(3.6, 10) },
+        { l: 'Task', v: '2.8 d', n: '· 97', w: pct(2.8, 10) }
+      ],
+      issues: [
+        iss('PBSCR-0000', 15, 3, 8, '[tester]', '[dev]', 2, 'QA', '[Ticket summary]'),
+        iss('APP-0000', 11, 1, 5, '[tester]', '[dev]', 1, 'QA', '[Ticket summary]'),
+        iss('PBSCR-0000', 8, 0, 13, 'unassigned', '[dev]', 0, 'QA', '[Ticket summary]'),
+        iss('PBSCR-0000', 4, 2, 3, '[tester]', '[dev]', 1, 'Code Review', '[Ticket summary]')
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>
