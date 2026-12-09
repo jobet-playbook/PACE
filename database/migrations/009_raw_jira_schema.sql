@@ -27,7 +27,9 @@
 --
 -- Safe to re-run: create ... if not exists, create or replace, and the
 -- pace_status_map seed runs only while the table is empty, so a re-run does
--- not bring back rows an admin deleted.
+-- not bring back rows an admin deleted. A re-run does not upgrade tables an
+-- earlier draft of 009 created: columns and constraints are declared only in
+-- create table. No draft of 009 was applied to any shared database.
 --
 -- Changelog key: (issue_key, history_id, field_id). n8n fetches changelogs
 -- with a field filter (status, assignee, customfield_10028,
@@ -676,6 +678,13 @@ begin
           public.pace_status_map,
           public.pace_business_holidays,
           public.pace_sync_runs
+        from %I$f$, r);
+      -- Identity sequences get the same default grants as tables.
+      execute format($f$
+        revoke all on sequence
+          public.pace_people_id_seq,
+          public.pace_status_map_id_seq,
+          public.pace_sync_runs_id_seq
         from %I$f$, r);
     end if;
   end loop;

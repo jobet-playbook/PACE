@@ -96,6 +96,7 @@ async function main() {
     grant usage on schema public to anon, authenticated, service_role;
     alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
     alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
+    alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
   `)
 
   console.log('Migration')
@@ -288,6 +289,43 @@ async function main() {
       assert.equal(r.n, 2)
     } finally {
       await db.exec('reset role')
+    }
+  })
+
+  await check('anon and authenticated have no grants on the identity sequences', async () => {
+    const r = await one<{ n: number }>(
+      db,
+      `select count(*)::int as n
+         from pg_class c join pg_namespace n on n.oid = c.relnamespace
+         cross join unnest(array['anon', 'authenticated']) as r(role)
+        where c.relkind = 'S' and n.nspname = 'public' and c.relname like 'pace\\_%'
+          and (has_sequence_privilege(r.role, c.oid, 'usage')
+               or has_sequence_privilege(r.role, c.oid, 'select')
+               or has_sequence_privilege(r.role, c.oid, 'update'))`,
+    )
+    assert.equal(r.n, 0)
+  })
+
+  await check('installs btree_gist into an extensions schema when one exists (Supabase layout)', async () => {
+    const fresh = await PGlite.create({ extensions: { btree_gist } })
+    try {
+      await fresh.exec('create schema extensions')
+      await fresh.exec(sql)
+      const r = await one<{ s: string }>(
+        fresh,
+        `select n.nspname as s from pg_extension e join pg_namespace n on n.oid = e.extnamespace
+          where e.extname = 'btree_gist'`,
+      )
+      assert.equal(r.s, 'extensions')
+      await fresh.exec(`insert into public.pace_people (jira_account_id, display_name, active_from)
+                        values ('acc-x', 'X', '2026-01-01')`)
+      await assert.rejects(
+        fresh.exec(`insert into public.pace_people (jira_account_id, display_name, active_from)
+                    values ('acc-x', 'X again', '2026-02-01')`),
+        /exclusion|conflicting key/,
+      )
+    } finally {
+      await fresh.close()
     }
   })
 

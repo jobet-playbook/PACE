@@ -126,8 +126,7 @@ When you're ready to migrate:
 
 ## 🔐 Security
 
-All tables have Row Level Security (RLS) enabled with policies for:
-- **Read access**: Authenticated users
-- **Write access**: Service role only (for automated data ingestion)
-
-This ensures your data is secure and only accessible through proper authentication.
+All `pace_*` tables have Row Level Security (RLS) enabled with no policies, and
+`anon` and `authenticated` have no table, sequence or function grants (migrations
+008 and 009). Only the service role reads or writes them; the app reads through
+server-side code with the service-role key.
