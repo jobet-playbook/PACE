@@ -138,7 +138,8 @@ async function EscapedView({ p }: { p: QaParams }) {
       <CardTitle>Escaped bugs</CardTitle>
       <Answer>
         <Strong>{fmt.int(w28?.escapedDefects ?? 0)}</Strong> tickets moved from a final status back to In Progress in the
-        last 28 days; <Strong>{fmt.int(w28?.criticalBugsOpen ?? 0)}</Strong> of them Critical or Highest.
+        last 28 business days; <Strong>{fmt.int((w28?.criticalBugsOpen ?? 0) + (w28?.criticalBugsResolved ?? 0))}</Strong> of them
+        Critical or Highest, <Strong>{fmt.int(w28?.criticalBugsOpen ?? 0)}</Strong> still open.
       </Answer>
       <Empty title="The ticket list is not available yet">
         Migration 010 counts escaped defects but has no function that lists them. Adding one is a follow-up.

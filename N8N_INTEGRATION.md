@@ -1,5 +1,7 @@
 # n8n Integration Guide for QA Metrics
 
+> **Out of date (AI-1289).** The QA routes in this file (`/api/dashboard/*`, `/api/chart/*`, `/api/qa-metrics/*`, `/api/cache/warm`) were removed. QA data now comes from n8n ("PACE Ingest: Jira") into the `pace_jira_*` tables, and the dashboard reads the SQL functions in `database/migrations/010_pace_metric_views.sql`. See `docs/REARCHITECTURE_PLAN.md`.
+
 ## Overview
 This guide explains how to send QA metrics data from n8n to your Next.js application. The data is **cached in memory** (not saved to database) and refreshes daily via your n8n workflow.
 

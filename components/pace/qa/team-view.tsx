@@ -1,7 +1,7 @@
 import type { LeaderRow, Snapshot, TrendPoint } from "@/lib/pace/qa"
 import { AreaLineChart } from "../charts"
 import { Answer, Card, CardTitle, Chips, Empty, Segmented, Strong, TextLink, delta, fmt, toneClass } from "../ui"
-import { qaHref, type QaParams, type Series } from "./params"
+import { qaHref, trendGrainFor, type QaParams, type Series } from "./params"
 import { cn } from "@/lib/utils"
 
 // ---------------------------------------------------------------------------
@@ -28,14 +28,14 @@ export function SnapshotSection({
       value: fmt.sp(v(w7, (s) => s.spPassed)),
       unit: "SP · 7d",
       d: delta(v(w7, (s) => s.spPassed), v(prior7, (s) => s.spPassed), { higherIsBetter: true }),
-      foot: `${w7?.ticketsPassed ?? 0} tickets${w7?.unpointedPassed ? ` (${w7.unpointedPassed} unpointed)` : ""} · 28d: ${fmt.sp(v(w28, (s) => s.spPassed))} SP · prior 28d: ${fmt.sp(v(prior28, (s) => s.spPassed))}`,
+      foot: `${w7?.ticketsPassed ?? 0} tickets${w7?.unpointedPassed ? ` (${w7.unpointedPassed} unpointed)` : ""} · 28 BD: ${fmt.sp(v(w28, (s) => s.spPassed))} SP · prior 28 BD: ${fmt.sp(v(prior28, (s) => s.spPassed))}`,
     },
     {
       label: "QA PACE",
       value: fmt.sp(v(w7, (s) => s.paceSp)),
       unit: "pace SP · 7d",
       d: delta(v(w7, (s) => s.paceSp), v(prior7, (s) => s.paceSp), { higherIsBetter: true }),
-      foot: `28d: ${fmt.sp(v(w28, (s) => s.paceSp))} · prior 28d: ${fmt.sp(v(prior28, (s) => s.paceSp))}`,
+      foot: `28 BD: ${fmt.sp(v(w28, (s) => s.paceSp))} · prior 28 BD: ${fmt.sp(v(prior28, (s) => s.paceSp))}`,
     },
     {
       label: "Assigned to QA",
@@ -46,14 +46,14 @@ export function SnapshotSection({
         const d = delta(v(w7, (s) => s.assignedTickets), v(prior7, (s) => s.assignedTickets), { higherIsBetter: false })
         return d.tone === "bad" ? { ...d, tone: "warn" as const } : d.tone === "good" ? { ...d, tone: "muted" as const } : d
       })(),
-      foot: `${fmt.sp(v(w7, (s) => s.assignedSp))} SP · 28d: ${fmt.int(v(w28, (s) => s.assignedTickets))} tickets`,
+      foot: `${fmt.sp(v(w7, (s) => s.assignedSp))} SP · 28 BD: ${fmt.int(v(w28, (s) => s.assignedTickets))} tickets`,
     },
     {
       label: "Return rate",
       value: fmt.pct(v(w7, (s) => s.returnRatePct)),
       unit: "7d",
       d: delta(v(w7, (s) => s.returnRatePct), v(prior7, (s) => s.returnRatePct), { higherIsBetter: false, unit: " pts" }),
-      foot: `28d: ${fmt.pct(v(w28, (s) => s.returnRatePct))} · prior 28d: ${fmt.pct(v(prior28, (s) => s.returnRatePct))}`,
+      foot: `28 BD: ${fmt.pct(v(w28, (s) => s.returnRatePct))} · prior 28 BD: ${fmt.pct(v(prior28, (s) => s.returnRatePct))}`,
     },
   ]
   const cycles = [
@@ -66,7 +66,7 @@ export function SnapshotSection({
       <div className="mb-3 flex flex-wrap items-baseline gap-x-3">
         <h2 className="m-0 text-base font-semibold">Today&apos;s snapshot</h2>
         <span className="text-[13px] text-muted-foreground">
-          Last 7 business days, with the last 28 days and the prior period for context
+          Last 7 business days, with the last 28 business days and the prior period for context
         </span>
       </div>
       <div className="grid gap-3.5 [grid-template-columns:repeat(auto-fit,minmax(240px,1fr))]">
@@ -104,7 +104,7 @@ export function SnapshotSection({
         </div>
         <div className="rounded-xl border border-border bg-card px-5 py-[18px]">
           <div className="flex items-baseline justify-between">
-            <span className="text-[13px] text-muted-foreground">Quality · last 28 days</span>
+            <span className="text-[13px] text-muted-foreground">Quality · last 28 business days</span>
             <a href={qaHref(p, { view: "escaped" })} className="text-[13px] text-link hover:underline">
               Escaped bugs →
             </a>
@@ -113,7 +113,7 @@ export function SnapshotSection({
             <div>
               <div className="text-xs font-semibold text-muted-foreground">Escaped defects</div>
               <div className="tnum mt-1 text-2xl font-bold">{fmt.int(w28?.escapedDefects)}</div>
-              <div className="text-xs text-muted-foreground">{fmt.int(prior28?.escapedDefects)} in prior 28d</div>
+              <div className="text-xs text-muted-foreground">{fmt.int(prior28?.escapedDefects)} in prior 28 BD</div>
             </div>
             <div>
               <div className="text-xs font-semibold text-muted-foreground">Crit bugs open</div>
@@ -125,7 +125,7 @@ export function SnapshotSection({
             <div>
               <div className="text-xs font-semibold text-muted-foreground">Crit bugs resolved</div>
               <div className="tnum mt-1 text-2xl font-bold">{fmt.int(w28?.criticalBugsResolved)}</div>
-              <div className="text-xs text-muted-foreground">{fmt.int(prior28?.criticalBugsResolved)} in prior 28d</div>
+              <div className="text-xs text-muted-foreground">{fmt.int(prior28?.criticalBugsResolved)} in prior 28 BD</div>
             </div>
           </div>
         </div>
@@ -138,12 +138,14 @@ export function SnapshotSection({
 // Trend
 // ---------------------------------------------------------------------------
 
-const SERIES: Record<Series, { label: string; unit: string; pick: (t: TrendPoint) => number | null; format: (v: number | null) => string }> = {
-  sp: { label: "SP throughput", unit: "SP", pick: (t) => t.spPassed, format: fmt.sp },
-  pace: { label: "Pace", unit: "pace SP", pick: (t) => t.paceSp, format: fmt.sp },
-  cycle: { label: "Cycle time", unit: "BD (T-Cycle)", pick: (t) => t.tCycleBd, format: (v) => (v === null ? "–" : v.toFixed(1)) },
-  volume: { label: "Volume", unit: "tickets assigned", pick: (t) => t.assignedTickets, format: fmt.int },
-  return: { label: "Return rate", unit: "%", pick: (t) => t.returnRatePct, format: fmt.pct },
+// additive: per-period values can be averaged as-is. Cycle times and return
+// rates are per-ticket ratios, so a plain mean across periods would mislead.
+const SERIES: Record<Series, { label: string; unit: string; additive: boolean; pick: (t: TrendPoint) => number | null; format: (v: number | null) => string }> = {
+  sp: { label: "SP throughput", additive: true, unit: "SP", pick: (t) => t.spPassed, format: fmt.sp },
+  pace: { label: "Pace", additive: true, unit: "pace SP", pick: (t) => t.paceSp, format: fmt.sp },
+  cycle: { label: "Cycle time", additive: false, unit: "BD (T-Cycle)", pick: (t) => t.tCycleBd, format: (v) => (v === null ? "–" : v.toFixed(1)) },
+  volume: { label: "Volume", additive: true, unit: "tickets assigned", pick: (t) => t.assignedTickets, format: fmt.int },
+  return: { label: "Return rate", additive: false, unit: "%", pick: (t) => t.returnRatePct, format: fmt.pct },
 }
 const GRAIN_WORD = { day: "day", week: "week", month: "month" } as const
 
@@ -155,7 +157,7 @@ export function TrendSection({ trend, p }: { trend: TrendPoint[]; p: QaParams })
   const hasData = trend.some((t) => t.passEvents > 0 || t.assignedTickets > 0)
   // The last period is still running, so leave it out of the average.
   const complete = values.slice(0, -1).filter((v): v is number => v !== null)
-  const avg = complete.length ? complete.reduce((a, b) => a + b, 0) / complete.length : null
+  const avg = s.additive && complete.length ? complete.reduce((a, b) => a + b, 0) / complete.length : null
   const last = values.length ? values[values.length - 1] : null
   return (
     <Card label="Trend">
@@ -168,7 +170,7 @@ export function TrendSection({ trend, p }: { trend: TrendPoint[]; p: QaParams })
         <div className="ml-auto flex gap-3">
           <Segmented
             label="Range"
-            items={(["1m", "3m", "1y"] as const).map((r) => ({ label: r, href: qaHref(p, { range: r }), on: r === p.range }))}
+            items={(["1m", "3m", "1y"] as const).map((r) => ({ label: r, href: qaHref(p, { range: r, grain: trendGrainFor(r, p.grain) }), on: r === p.range }))}
           />
           <Segmented
             label="Grain"
@@ -178,7 +180,9 @@ export function TrendSection({ trend, p }: { trend: TrendPoint[]; p: QaParams })
                 ["week", "Weekly"],
                 ["month", "Monthly"],
               ] as const
-            ).map(([g, l]) => ({ label: l, href: qaHref(p, { grain: g }), on: g === p.grain }))}
+            )
+              .filter(([g]) => trendGrainFor(p.range, g) === g)
+              .map(([g, l]) => ({ label: l, href: qaHref(p, { grain: g }), on: g === p.grain }))}
           />
         </div>
       </div>

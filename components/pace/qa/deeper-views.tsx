@@ -16,7 +16,7 @@ export function BacklogCard({ points, wip, p }: { points: BacklogPoint[]; wip: W
   const hasData = points.some((x) => x.backlog > 0 || x.passes > 0)
   const first = points.find((x) => x.backlog > 0) ?? points[0]
   const last = points[points.length - 1]
-  const over5 = wip.filter((t) => (t.ageBd ?? 0) > 5).length
+  const aging = wip.filter((t) => t.isAging).length
   const label = (i: number) => fmt.shortDate(points[i].periodStart)
   return (
     <Card label="Is QA keeping up?">
@@ -43,9 +43,9 @@ export function BacklogCard({ points, wip, p }: { points: BacklogPoint[]; wip: W
           <Answer>
             {last.backlog > (first?.backlog ?? 0) ? "Backlog grew" : last.backlog < (first?.backlog ?? 0) ? "Backlog shrank" : "Backlog held"} from{" "}
             {first?.backlog ?? 0} to {last.backlog} since {fmt.shortDate(first?.periodStart ?? last.periodStart)}
-            {over5 > 0 ? (
+            {aging > 0 ? (
               <>
-                ; <Strong>{over5} {over5 === 1 ? "ticket has" : "tickets have"} been in QA more than 5 business days</Strong>
+                ; <Strong>{aging} {aging === 1 ? "ticket is" : "tickets are"} aging in QA</Strong>
               </>
             ) : (
               <>; nothing has been in QA more than 5 business days</>
@@ -54,7 +54,7 @@ export function BacklogCard({ points, wip, p }: { points: BacklogPoint[]; wip: W
           </Answer>
           {weeks ? (
             <BarLineChart
-              bars={points.map((x) => x.weeksOfOutput ?? 0)}
+              bars={points.map((x) => x.weeksOfOutput)}
               labels={points.map((_, i) => label(i))}
               describe="Weekly QA backlog in weeks of output (backlog divided by the 4-week average of passes)"
               barTitle={(v, i) => `Week of ${label(i)}: ${v.toFixed(2)} weeks of output`}
@@ -239,7 +239,7 @@ export function TimeToDoneCard({ rows, p, sinceLabel }: { rows: TimeToDone[]; p:
     <Card label="How long does done take?">
       <CardTitle>How long does done take?</CardTitle>
       <Answer>
-        T-Cycle median (created → done, business days) by {SPLIT_LABEL[p.split]}, {sinceLabel}.
+        Median created → done time (business days) by {SPLIT_LABEL[p.split]}, {sinceLabel}.
         {slow && fast && slow !== fast && (fast.createdToDoneP50 ?? 0) > 0 ? (
           <>
             {" "}

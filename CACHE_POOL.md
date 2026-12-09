@@ -1,5 +1,7 @@
 # Cache Pool System Documentation
 
+> **Out of date (AI-1289).** The QA routes in this file (`/api/dashboard/*`, `/api/chart/*`, `/api/qa-metrics/*`, `/api/cache/warm`) were removed. QA data now comes from n8n ("PACE Ingest: Jira") into the `pace_jira_*` tables, and the dashboard reads the SQL functions in `database/migrations/010_pace_metric_views.sql`. See `docs/REARCHITECTURE_PLAN.md`.
+
 ## 🎯 Overview
 
 The Cache Pool is a **multi-layer caching system** designed to combat Jira API rate limiting and dramatically improve UI performance.

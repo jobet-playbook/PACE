@@ -96,7 +96,8 @@ export function BarLineChart({
   lineTitle,
   height = 140,
 }: {
-  bars: number[]
+  /** null = no value for that period; drawn as a gap, not a zero bar. */
+  bars: (number | null)[]
   line?: number[]
   labels: string[]
   describe: string
@@ -106,7 +107,7 @@ export function BarLineChart({
 }) {
   const W = 1000
   const H = height
-  const max = niceMax(Math.max(...bars, ...(line ?? []), 0) * 1.08)
+  const max = niceMax(Math.max(...bars.map((v) => v ?? 0), ...(line ?? []), 0) * 1.08)
   const n = bars.length
   const slot = W / Math.max(n, 1)
   const gap = Math.min(10, slot * 0.25)
@@ -116,11 +117,13 @@ export function BarLineChart({
     <div>
       <div role="img" aria-label={describe} className="relative mt-4 border-b border-border" style={{ height }}>
         <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="absolute inset-0 size-full" aria-hidden>
-          {bars.map((v, i) => (
+          {bars.map((v, i) =>
+            v === null ? null : (
             <rect key={i} x={i * slot + gap / 2} y={y(v)} width={slot - gap} height={H - y(v)} className="fill-bar-new" rx="2">
               <title>{barTitle(v, i)}</title>
             </rect>
-          ))}
+            ),
+          )}
           {linePts ? (
             <polyline
               points={linePts}
@@ -133,7 +136,7 @@ export function BarLineChart({
           ) : null}
           {line && lineTitle
             ? line.map((v, i) => (
-                <rect key={`h${i}`} x={i * slot} y="0" width={slot} height={Math.max(0, y(bars[i]))} fill="transparent">
+                <rect key={`h${i}`} x={i * slot} y="0" width={slot} height={Math.max(0, y(bars[i] ?? 0))} fill="transparent">
                   <title>{lineTitle(v, i)}</title>
                 </rect>
               ))

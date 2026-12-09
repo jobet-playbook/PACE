@@ -35,15 +35,22 @@ function pick<T extends string>(v: string | undefined, allowed: readonly T[], fa
   return allowed.includes(v as T) ? (v as T) : fallback
 }
 
+/** pace_qa_trend rejects day grain over a 1y range; fall back to weekly. */
+export function trendGrainFor(range: Range, grain: Grain): Grain {
+  return range === "1y" && grain === "day" ? "week" : grain
+}
+
 export function parseQaParams(sp: SP): QaParams {
   const member = one(sp.member)
+  const range = pick(one(sp.range), ["1m", "3m", "1y"] as const, DEFAULTS.range)
+  const grain = trendGrainFor(range, pick(one(sp.grain), ["day", "week", "month"] as const, DEFAULTS.grain))
   return {
     view: pick(one(sp.view), ["team", "individual", "issues", "escaped", "insights"], DEFAULTS.view),
     project: pick(one(sp.project), ["PBSCR", "APP", "all"] as const, "all") === "all" ? undefined : (one(sp.project) as Project),
     member: member && member.length <= 128 ? member : undefined,
     series: pick(one(sp.series), ["sp", "pace", "cycle", "volume", "return"], DEFAULTS.series),
-    range: pick(one(sp.range), ["1m", "3m", "1y"], DEFAULTS.range),
-    grain: pick(one(sp.grain), ["day", "week", "month"], DEFAULTS.grain),
+    range,
+    grain,
     lb: pick(one(sp.lb), ["today", "week", "month"], DEFAULTS.lb),
     split: pick(one(sp.split), ["type", "priority", "project", "size"], DEFAULTS.split),
     backlog: pick(one(sp.backlog), ["tickets", "weeks"], DEFAULTS.backlog),
