@@ -134,22 +134,26 @@ Principles:
    - People who aren't on the roster are grouped under "Other" rather than silently dropped.
 5. **Missing data is visible.** Missing SP is `NULL`, not 0. Every view exposes `missing_sp_count`, and Unclassified and Elaboration tickets are listed.
 6. **Idempotent ingestion.**
-   - Upsert on natural keys: `issue_key`, `(issue_key, history_id, item_idx)`, and Front event id.
+   - Upsert on natural keys: `issue_key`, `(issue_key, history_id, field_id)` (not the item position, which shifts with n8n's changelog field filter), and Front event id.
    - `sync_runs` records a watermark, so re-runs are safe and gaps are detectable.
 
 ### Raw schema sketch
 
 ```sql
-jira_issues (issue_key pk, issue_id, project_key, issue_type, status, status_category,
+pace_jira_issues (issue_key pk, issue_id, project_key, issue_type, status, status_category,
+             parent_key, parent_issue_type, parent_summary,
              creator_account_id, reporter_account_id, assignee_account_id, developer_account_ids text[],
-             story_points numeric null, priority, summary, created_at timestamptz, updated_at timestamptz,
-             ingested_at timestamptz)
-jira_status_transitions (issue_key, history_id, item_idx, changed_at timestamptz, author_account_id,
-             from_status, to_status, from_status_id, to_status_id, primary key (issue_key, history_id, item_idx))
-jira_field_changes (issue_key, history_id, field, from_value, to_value, changed_at)   -- assignee, SP, developer
-status_map (project_key, status_name, stage)   -- e.g. PBSCR/Open→'ready_candidate', Elaboration→'elaboration'
-people, owner_overrides(issue_key pk, owner_account_id, reason, set_by, set_at)
-front_conversations, front_events, sync_runs
+             story_points numeric null check (>= 0), priority, summary, created_at timestamptz, updated_at timestamptz,
+             ingested_at timestamptz, last_seen_at timestamptz, deleted_at timestamptz)   -- views filter deleted_at is null
+pace_jira_status_transitions (issue_key, history_id, field_id = 'status', changed_at timestamptz, author_account_id,
+             from_status, to_status, from_status_id, to_status_id, primary key (issue_key, history_id, field_id))
+pace_jira_field_changes (issue_key, history_id, field in (assignee, story_points, developer), field_id,
+             from_value, to_value, changed_at, primary key (issue_key, history_id, field_id))   -- multi-value changes merged, comma-joined
+pace_status_map (project_key, status_id, status_name, stage)   -- e.g. PBSCR/Open→'ready_candidate', Elaboration→'elaboration'
+pace_people (jira_account_id, front_teammate_id, display_name, team, role, active_from, active_to)   -- no overlapping stints
+pace_owner_overrides (issue_key pk, owner_account_id, reason, set_by, set_at)
+pace_business_holidays (day pk, name), pace_sync_runs
+front_conversations, front_events   -- deferred, not in 009
 ```
 
 Status and type comparisons go through `status_map` using status **IDs**, case-insensitively. That fixes `Critical bug` vs `Critical Bug` and makes renamed statuses safe.
@@ -207,8 +211,8 @@ Each phase can ship on its own. Nothing touches n8n until Phase 2 is approved.
 | Phase | Work | Done when |
 |---|---|---|
 | **0. Hotfixes** (app only) ✅ _code done 2026-09-29; migration 008 not yet applied_ | Migration `008_lockdown_rls.sql`: RLS on every `pace_*` table with all policies dropped, so only the service role can access them. Sync and cache-warm routes fail closed via `lib/cron-auth.ts`, a constant-time check. Deleted `api/test`, `api/jira-test`, the legacy `POST api/qa-metrics`, `api/qa-metrics-v2`, `api/dashboard/qa-live`, and the Prisma `tickets` / `team-members` routes and actions. Removed Prisma and the anon Supabase client. `/api/health` now pings Supabase. All crons are now daily `mode=full` runs (weekdays, 11:xx UTC). Vercel Hobby only allows daily crons, and the hourly crons added in `21926a9` had been making every production deploy fail since 2026-03-24. Full support runs also fix the day rollover. `.env` and `*.tsbuildinfo` are git-ignored. | Anon key can't read or write; all routes are behind Google sign-in or the cron secret. |
-| **1. Raw schema** | Migrations for the raw, config and ops tables in §5. Seed `people` from the current email owner list and PACE team members. Seed `status_map`. Renumber migrations; regenerate `schema.sql` from the DB. | Migrations apply cleanly on a fresh DB and on prod. |
-| **2. n8n ingestion** (*needs approval to create workflows*) | Build **new** workflows `PACE Ingest: Jira` and `PACE Ingest: Front`, reusing `Get Tickets` / `Get Changelogs`. Harden Get Changelogs: continue-on-error per issue, retry on 429, dedupe keys, keep assignee/SP/developer changes. Upsert into Supabase and write `sync_runs`. Backfill 120 days. Existing report workflows stay untouched. | Raw tables hold 120 days of history; hourly runs are incremental and idempotent. |
+| **1. Raw schema** ✅ _code done 2026-12-09 (AI-1289): migration `009_raw_jira_schema.sql`, tested on PGlite with `pnpm test:db`; not applied. Tables carry the `pace_` prefix (`pace_jira_issues`, `pace_people`, ...). Deferred: Front raw tables (with Front ingestion), the `pace_people` seed, issue-type normalisation (Phase 3 views), renumbering and `schema.sql` regeneration. `metric_windows` is replaced by the `pace_window()` function._ | Migrations for the raw, config and ops tables in §5. Seed `people` from the current email owner list and PACE team members. Seed `status_map`. Renumber migrations; regenerate `schema.sql` from the DB. | Migrations apply cleanly on a fresh DB and on prod. |
+| **2. n8n ingestion** (*needs approval to create workflows*) | Build **new** workflows `PACE Ingest: Jira` and `PACE Ingest: Front`, reusing `Get Tickets` / `Get Changelogs`. Harden Get Changelogs: continue-on-error per issue, retry on 429, dedupe keys, keep assignee/SP/developer changes. Upsert into Supabase and write `pace_sync_runs`. Backfill history since 2026-01-01. Existing report workflows stay untouched. | Raw tables hold history since 2026-01-01; hourly runs are incremental and idempotent. |
 | **3. Metric views** | SQL views and functions per §6, plus `pace_window()`. Add a **reconciliation test**: rebuild the 9/25 full-week report from raw data and diff it against execution 1370383. Every difference must be explained by a §3 fix. | Diff report is reviewed and signed off. |
 | **4. PACE reads views** | Replace the `/live` and `/sync` routes with read-only server queries on the views. Delete `jira-client`, the `*-workflow.ts`, `*-metrics-db.ts`, `cache-pool` and `qa-cache` files, Prisma, the legacy `dashboard/*`, `qa-metrics-v2` and `tickets` routes, and the hard-coded `dashboard-data.ts`. Remove the Vercel crons. Turn off `ignoreBuildErrors` and fix the type errors. | Dashboard renders from views only; build passes with type-checking on. |
 | **5. Emails from views** (*needs approval to change n8n*) | Point the Product report at the views. It renders all buckets, both UX columns, missing SP, and a clear date range. Switch QA, CR and Support emails the same way. Run the old and new email side by side for 2 weeks, then archive the old workflows. | Two consecutive weeks where the email and the dashboard match exactly. |
@@ -219,5 +223,5 @@ Each phase can ship on its own. Nothing touches n8n until Phase 2 is approved.
 2. **Bugs/tasks in Product Ready.** Provisionally the n8n rule, limited to moves into Open / To Do inside the window. Confirm with the Phase 3 reconciliation.
 3. **Roster owner.** Who maintains `people` and `owner_overrides`? This could be an admin page in PACE behind Google sign-in.
 4. **Report cadence.** Keep Wed mid-week + Fri full-week for Product? What about the other areas?
-5. **History depth.** Is a 120-day backfill enough? Are older trends needed?
+5. **History depth.** Is a 120-day backfill enough? Are older trends needed? **AI-1289 needs history back to 2026-01-01**, so the Phase 2 backfill must reach at least that date, not 120 days.
 6. **QA pass statuses.** `Push Staging` + `Done` (proposed), or also `Push Production` / `Staging Test` as the app counts today?
