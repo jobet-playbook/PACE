@@ -134,7 +134,7 @@ Principles:
    - People who aren't on the roster are grouped under "Other" rather than silently dropped.
 5. **Missing data is visible.** Missing SP is `NULL`, not 0. Every view exposes `missing_sp_count`, and Unclassified and Elaboration tickets are listed.
 6. **Idempotent ingestion.**
-   - Upsert on natural keys: `issue_key`, `(issue_key, history_id, item_idx)`, and Front event id.
+   - Upsert on natural keys: `issue_key`, `(issue_key, history_id, field_id)` (not the item position, which shifts with n8n's changelog field filter), and Front event id.
    - `sync_runs` records a watermark, so re-runs are safe and gaps are detectable.
 
 ### Raw schema sketch
@@ -143,10 +143,11 @@ Principles:
 jira_issues (issue_key pk, issue_id, project_key, issue_type, status, status_category,
              creator_account_id, reporter_account_id, assignee_account_id, developer_account_ids text[],
              story_points numeric null, priority, summary, created_at timestamptz, updated_at timestamptz,
-             ingested_at timestamptz)
-jira_status_transitions (issue_key, history_id, item_idx, changed_at timestamptz, author_account_id,
-             from_status, to_status, from_status_id, to_status_id, primary key (issue_key, history_id, item_idx))
-jira_field_changes (issue_key, history_id, field, from_value, to_value, changed_at)   -- assignee, SP, developer
+             ingested_at timestamptz, last_seen_at timestamptz, deleted_at timestamptz)   -- views filter deleted_at is null
+jira_status_transitions (issue_key, history_id, field_id = 'status', changed_at timestamptz, author_account_id,
+             from_status, to_status, from_status_id, to_status_id, primary key (issue_key, history_id, field_id))
+jira_field_changes (issue_key, history_id, field, field_id, from_value, to_value, changed_at,
+             primary key (issue_key, history_id, field_id))   -- assignee, SP, developer
 status_map (project_key, status_name, stage)   -- e.g. PBSCR/Open→'ready_candidate', Elaboration→'elaboration'
 people, owner_overrides(issue_key pk, owner_account_id, reason, set_by, set_at)
 front_conversations, front_events, sync_runs

@@ -137,11 +137,11 @@ async function main() {
                                       story_points, developer_account_ids)
       values ('PBSCR-1', '10001', 'PBSCR', 'Story', 'Open', '2026-03-02T15:00Z', '2026-03-09T15:00Z', null, '{acc-dev-1,acc-dev-2}'),
              ('APP-1',   '20001', 'APP',   'Critical bug', 'To Do', '2026-03-02T15:00Z', '2026-03-09T15:00Z', 5, default);
-      insert into public.jira_status_transitions (issue_key, history_id, item_idx, changed_at, author_account_id,
+      insert into public.jira_status_transitions (issue_key, history_id, changed_at, author_account_id,
                                                   from_status, from_status_id, to_status, to_status_id)
-      values ('PBSCR-1', 'h1', 0, '2026-03-09T15:00Z', 'acc-pm', 'Elaboration', '1', 'Open', '2');
-      insert into public.jira_field_changes (issue_key, history_id, item_idx, field, field_id, changed_at, from_value, to_value)
-      values ('PBSCR-1', 'h1', 1, 'assignee', 'assignee', '2026-03-09T15:00Z', null, 'acc-dev-1');
+      values ('PBSCR-1', 'h1', '2026-03-09T15:00Z', 'acc-pm', 'Elaboration', '1', 'Open', '2');
+      insert into public.jira_field_changes (issue_key, history_id, field, field_id, changed_at, from_value, to_value)
+      values ('PBSCR-1', 'h1', 'assignee', 'assignee', '2026-03-09T15:00Z', null, 'acc-dev-1');
       insert into public.sync_runs (source, mode, watermark, issues_upserted) values ('jira', 'backfill', '2026-03-09T15:00Z', 2);
     `)
     const r = await one<{ sp: string | null; devs: string[]; app_devs: string[] }>(
@@ -157,10 +157,86 @@ async function main() {
 
   await check('rejects a transition for an unknown issue (FK) and a bad sync mode', async () => {
     await assert.rejects(
-      db.exec(`insert into public.jira_status_transitions (issue_key, history_id, item_idx, changed_at)
-               values ('NOPE-1', 'h', 0, now())`),
+      db.exec(`insert into public.jira_status_transitions (issue_key, history_id, changed_at)
+               values ('NOPE-1', 'h', now())`),
     )
     await assert.rejects(db.exec(`insert into public.sync_runs (source, mode) values ('jira', 'hourly')`))
+  })
+
+  await check('changelog upsert on (issue_key, history_id, field_id) does not duplicate', async () => {
+    // Same history re-ingested (e.g. after a field was added to the n8n filter):
+    // the upsert updates the existing row instead of adding a second one.
+    for (const to of ['acc-dev-1', 'acc-dev-9']) {
+      await db.query(
+        `insert into public.jira_field_changes (issue_key, history_id, field, field_id, changed_at, to_value)
+         values ('PBSCR-1', 'h1', 'assignee', 'assignee', '2026-03-09T15:00Z', $1)
+         on conflict (issue_key, history_id, field_id) do update set to_value = excluded.to_value`,
+        [to],
+      )
+      await db.exec(`
+        insert into public.jira_status_transitions (issue_key, history_id, changed_at, to_status, to_status_id)
+        values ('PBSCR-1', 'h1', '2026-03-09T15:00Z', 'Open', '2')
+        on conflict (issue_key, history_id, field_id) do update set to_status = excluded.to_status`)
+    }
+    const r = await one<{ f: number; t: number; to_value: string; field_id: string }>(
+      db,
+      `select (select count(*)::int from public.jira_field_changes where issue_key = 'PBSCR-1' and history_id = 'h1') as f,
+              (select count(*)::int from public.jira_status_transitions where issue_key = 'PBSCR-1' and history_id = 'h1') as t,
+              (select to_value from public.jira_field_changes where issue_key = 'PBSCR-1' and history_id = 'h1') as to_value,
+              (select field_id from public.jira_status_transitions where issue_key = 'PBSCR-1' and history_id = 'h1') as field_id`,
+    )
+    assert.deepEqual(r, { f: 1, t: 1, to_value: 'acc-dev-9', field_id: 'status' })
+    // A plain insert on the same key is rejected (no silent duplicate).
+    await assert.rejects(
+      db.exec(`insert into public.jira_field_changes (issue_key, history_id, field, field_id, changed_at)
+               values ('PBSCR-1', 'h1', 'assignee', 'assignee', now())`),
+    )
+    // A different field in the same history is its own row.
+    await db.exec(`insert into public.jira_field_changes (issue_key, history_id, field, field_id, changed_at, to_value)
+                   values ('PBSCR-1', 'h1', 'story_points', 'customfield_10028', '2026-03-09T15:00Z', '3')`)
+    await db.exec(`delete from public.jira_field_changes where field_id = 'customfield_10028'`)
+    // Status rows only ever carry field_id 'status'.
+    await assert.rejects(
+      db.exec(`insert into public.jira_status_transitions (issue_key, history_id, field_id, changed_at)
+               values ('PBSCR-1', 'h2', 'assignee', now())`),
+    )
+  })
+
+  await check('sync_runs.status defaults to running and rejects a bad value', async () => {
+    const r = await one<{ status: string; failed_keys: string[] | null }>(
+      db,
+      `insert into public.sync_runs (source, mode, jira_api_calls, n8n_execution_id, jql)
+       values ('jira', 'full', 0, 'exec-1', 'project in (PBSCR, APP)') returning status, failed_keys`,
+    )
+    assert.deepEqual(r, { status: 'running', failed_keys: null })
+    await db.exec(`update public.sync_runs set status = 'partial', failed_keys = '{PBSCR-7}' where n8n_execution_id = 'exec-1'`)
+    await assert.rejects(
+      db.exec(`update public.sync_runs set status = 'done' where n8n_execution_id = 'exec-1'`),
+      /sync_runs_status_check/,
+    )
+    await assert.rejects(db.exec(`insert into public.sync_runs (source, mode, status) values ('jira', 'full', 'failed')`))
+    await db.exec(`delete from public.sync_runs where n8n_execution_id = 'exec-1'`)
+  })
+
+  await check('jira_issues has nullable soft-delete columns and a live-rows partial index', async () => {
+    const cols = await db.query<{ column_name: string; data_type: string; is_nullable: string }>(
+      `select column_name, data_type, is_nullable from information_schema.columns
+       where table_schema = 'public' and table_name = 'jira_issues' and column_name in ('last_seen_at', 'deleted_at')
+       order by 1`,
+    )
+    assert.deepEqual(cols.rows, [
+      { column_name: 'deleted_at', data_type: 'timestamp with time zone', is_nullable: 'YES' },
+      { column_name: 'last_seen_at', data_type: 'timestamp with time zone', is_nullable: 'YES' },
+    ])
+    const idx = await one<{ def: string }>(
+      db,
+      `select indexdef as def from pg_indexes where schemaname = 'public' and indexname = 'jira_issues_live_project_status_idx'`,
+    )
+    assert.match(idx.def, /WHERE \(deleted_at IS NULL\)/)
+    await db.exec(`update public.jira_issues set deleted_at = now() where issue_key = 'APP-1'`)
+    const live = await one<{ n: number }>(db, 'select count(*)::int as n from public.jira_issues where deleted_at is null')
+    assert.equal(live.n, 1)
+    await db.exec(`update public.jira_issues set deleted_at = null where issue_key = 'APP-1'`)
   })
 
   await check('third apply with data present keeps the data', async () => {

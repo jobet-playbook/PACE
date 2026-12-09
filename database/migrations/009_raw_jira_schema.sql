@@ -25,6 +25,12 @@
 --
 -- Safe to re-run: create ... if not exists, create or replace, and the
 -- status_map seed uses on conflict do nothing.
+--
+-- Changelog key: (issue_key, history_id, field_id). n8n fetches changelogs
+-- with a field filter (status, assignee, customfield_10028,
+-- customfield_10034), so an item's position in histories[].items[] depends on
+-- the filter and would shift if a field were added later. The key therefore
+-- uses the Jira fieldId, not the item position.
 -- ============================================================================
 
 
@@ -53,7 +59,9 @@ create table if not exists public.jira_issues (
   created_at             timestamptz not null,
   updated_at             timestamptz not null,
   resolution_date        timestamptz,
-  ingested_at            timestamptz not null default now()
+  ingested_at            timestamptz not null default now(),
+  last_seen_at           timestamptz,
+  deleted_at             timestamptz
 );
 
 comment on table  public.jira_issues is
@@ -70,6 +78,10 @@ comment on column public.jira_issues.story_points is
   'Jira customfield_10028 (Story Points). NULL means unestimated; never store 0 for a missing estimate.';
 comment on column public.jira_issues.resolution_date is
   'fields.resolutiondate; NULL while unresolved.';
+comment on column public.jira_issues.last_seen_at is
+  'When a sync (incremental or full) last returned this issue from Jira.';
+comment on column public.jira_issues.deleted_at is
+  'Soft delete. Set by the nightly full sync for rows it did not see (deleted issues, or a moved issue''s old key); the sync should set it back to NULL if the key reappears. Every metric view MUST filter deleted_at is null.';
 
 create index if not exists jira_issues_project_status_idx on public.jira_issues (project_key, status_id);
 create index if not exists jira_issues_updated_at_idx     on public.jira_issues (updated_at);
@@ -77,6 +89,10 @@ create index if not exists jira_issues_issue_id_idx       on public.jira_issues 
 create index if not exists jira_issues_creator_idx        on public.jira_issues (creator_account_id);
 create index if not exists jira_issues_parent_idx         on public.jira_issues (parent_key);
 create index if not exists jira_issues_developers_idx     on public.jira_issues using gin (developer_account_ids);
+-- Live issues only: metric views always filter deleted_at is null.
+create index if not exists jira_issues_live_project_status_idx
+  on public.jira_issues (project_key, status_id)
+  where deleted_at is null;
 
 
 -- ----------------------------------------------------------------------------
@@ -85,7 +101,7 @@ create index if not exists jira_issues_developers_idx     on public.jira_issues 
 create table if not exists public.jira_status_transitions (
   issue_key            text not null references public.jira_issues (issue_key) on delete cascade,
   history_id           text not null,
-  item_idx             integer not null,
+  field_id             text not null default 'status',
   changed_at           timestamptz not null,
   author_account_id    text,
   author_display_name  text,
@@ -94,13 +110,14 @@ create table if not exists public.jira_status_transitions (
   to_status            text,
   to_status_id         text,
   ingested_at          timestamptz not null default now(),
-  primary key (issue_key, history_id, item_idx)
+  primary key (issue_key, history_id, field_id),
+  constraint jira_status_transitions_field_check check (field_id = 'status')
 );
 
 comment on table  public.jira_status_transitions is
-  'Every status change from the Jira changelog. Key = (issue_key, changelog history id, index of the item in that history). Upsert the issue before its changelog (FK).';
-comment on column public.jira_status_transitions.item_idx is
-  'Position of the item in histories[].items[]. Shared numbering with jira_field_changes, so one history never collides.';
+  'Every status change from the Jira changelog. Key = (issue_key, changelog history id, field_id). Upsert the issue before its changelog (FK).';
+comment on column public.jira_status_transitions.field_id is
+  'Always ''status'' (Jira item fieldId). Part of the key so status rows use the same scheme as jira_field_changes.';
 
 create index if not exists jira_status_transitions_to_idx
   on public.jira_status_transitions (to_status_id, changed_at);
@@ -116,9 +133,8 @@ create index if not exists jira_status_transitions_issue_idx
 create table if not exists public.jira_field_changes (
   issue_key            text not null references public.jira_issues (issue_key) on delete cascade,
   history_id           text not null,
-  item_idx             integer not null,
   field                text not null,
-  field_id             text,
+  field_id             text not null,
   changed_at           timestamptz not null,
   author_account_id    text,
   author_display_name  text,
@@ -127,7 +143,7 @@ create table if not exists public.jira_field_changes (
   to_value             text,
   to_string            text,
   ingested_at          timestamptz not null default now(),
-  primary key (issue_key, history_id, item_idx)
+  primary key (issue_key, history_id, field_id)
 );
 
 comment on table  public.jira_field_changes is
@@ -135,7 +151,15 @@ comment on table  public.jira_field_changes is
 comment on column public.jira_field_changes.field is
   'Normalised field name: assignee | story_points | developer.';
 comment on column public.jira_field_changes.field_id is
-  'Jira fieldId, e.g. assignee, customfield_10028 (story points), customfield_10034 (developer).';
+  'Jira fieldId, e.g. assignee, customfield_10028 (story points), customfield_10034 (developer). Part of the key.';
+
+-- One Jira history can, rarely, hold two items with the same fieldId (Jira
+-- sometimes splits a multi-value change such as the multi-user Developer
+-- field into one item per value). The key keeps one row per (history, field):
+-- on upsert the last item wins. n8n must collapse such items before the
+-- insert (merge them, or keep the last), because a single
+-- insert ... on conflict do update fails if two rows in the same statement
+-- share a key. The full list of values is still on jira_issues.
 comment on column public.jira_field_changes.from_value is
   'Changelog "from" (account id(s) for user fields). from_string is the display text.';
 
@@ -280,11 +304,22 @@ create table if not exists public.sync_runs (
   transitions_upserted    integer not null default 0,
   field_changes_upserted  integer not null default 0,
   error                   text,
-  constraint sync_runs_mode_check check (mode in ('incremental', 'full', 'backfill'))
+  status                  text not null default 'running',
+  jira_api_calls          integer,
+  failed_keys             text[],
+  n8n_execution_id        text,
+  jql                     text,
+  constraint sync_runs_mode_check check (mode in ('incremental', 'full', 'backfill')),
+  constraint sync_runs_status_check check (status in ('running', 'success', 'partial', 'error'))
 );
 
 comment on table  public.sync_runs is
-  'One row per ingestion run. finished_at NULL = running or crashed; error NOT NULL = failed.';
+  'One row per ingestion run. status running with an old started_at = crashed.';
+comment on column public.sync_runs.status is
+  'running | success | partial (some issues failed, see failed_keys) | error (error holds the message).';
+comment on column public.sync_runs.failed_keys is
+  'Issue keys that could not be fetched or written in this run (status partial).';
+comment on column public.sync_runs.jql is 'The JQL the run used, for replaying it.';
 comment on column public.sync_runs.source is 'e.g. jira, front.';
 comment on column public.sync_runs.watermark is
   'Highest Jira "updated" (or Front event time) fully ingested by this run. The next incremental run starts from the last successful watermark.';
