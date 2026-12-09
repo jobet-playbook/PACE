@@ -181,11 +181,3 @@ export function generateTripsChartData(
     }
   })
 }
-
-export async function getChartData(dashboardType: string, member?: string) {
-  const range: DateRange = "3m"
-  const window: TimeWindow = "daily"
-  const memberFilter = member || "all"
-  
-  return generateChartData(dashboardType, range, window, memberFilter)
-}
