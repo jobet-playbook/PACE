@@ -68,8 +68,9 @@
 --   select t.* from public.pace_window('w7') w,
 --          public.pace_qa_tester_passes(w.window_start, w.window_end) t;
 --
--- Safe to re-run: every object is dropped if it exists and created again.
--- Nothing here stores data.
+-- Safe to re-run on its own: every object is dropped if it exists and
+-- created again. Once 011 is applied, run 011's rollback first (011 turns the
+-- hot views into materialized views that this file cannot drop).
 -- ============================================================================
 
 
@@ -113,7 +114,8 @@ drop function if exists public.pace_qa_pass_includes_candidates();
 -- Only the qa_pass stage counts as a QA pass today. qa_pass_candidate
 -- statuses (Push Production, Staging Test, Push App Staging) are pending a
 -- decision. To count them too, change `false` to `true` below and re-run
--- this migration; every QA view follows.
+-- this migration; every QA view follows. After 011, also run
+-- select public.pace_refresh_derived(); since the stage flags are stored.
 create function public.pace_qa_pass_includes_candidates()
 returns boolean
 language sql

@@ -50,7 +50,12 @@
 -- re-run on top of this (its "drop view pace_transitions" fails, because it
 -- is a materialized view now). To re-run 010 (for example after flipping
 -- pace_qa_pass_includes_candidates), run the rollback below, then 010, then
--- this migration again.
+-- this migration again. A switch change made directly with create or replace
+-- (without re-running 010) only shows up after
+-- select public.pace_refresh_derived();, because the stage flags are stored.
+--
+-- Apply on the hosted DB as postgres (psql or apply_migration), in one
+-- transaction, so a failure part-way leaves the 010 views in place.
 --
 -- Rollback (back to the plain 010 views):
 --   drop trigger if exists pace_sync_runs_refresh_derived on public.pace_sync_runs;
@@ -62,6 +67,9 @@
 --   drop function if exists public.pace_refresh_derived(text);
 --   drop table if exists public.pace_derived_refreshes;
 --   drop materialized view if exists public.pace_transitions cascade;  -- takes every 011 view with it
+--   drop view if exists public.pace_transitions_source, public.pace_status_intervals_source,
+--     public.pace_issue_milestones_source, public.pace_time_to_done_source,
+--     public.pace_qa_events_source cascade;
 --   -- then re-run 010_pace_metric_views.sql, which recreates the plain views.
 -- ============================================================================
 
