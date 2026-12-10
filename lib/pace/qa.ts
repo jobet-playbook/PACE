@@ -16,16 +16,20 @@ const DAY = 86_400_000
 
 /**
  * End of a rolling window: `now` rounded up to the next whole hour. Passing
- * this (and starts derived from it) keeps the rpc cache keys identical for an
+ * this (and starts from daysBefore) keeps the rpc cache keys identical for an
  * hour; rounding up, not down, so nothing that already happened is left out.
  */
 export function windowEnd(now: Date): Date {
   return new Date(Math.ceil(now.getTime() / HOUR) * HOUR)
 }
 
-/** ISO timestamp `days` before `end`. */
+/**
+ * Start of a rolling window that ends at `end` (from windowEnd): `days` before
+ * the hour `end` was rounded up from, so the window still covers the full last
+ * `days` days and is at most an hour longer, never shorter at the old edge.
+ */
 export function daysBefore(end: Date, days: number): string {
-  return new Date(end.getTime() - days * DAY).toISOString()
+  return new Date(end.getTime() - HOUR - days * DAY).toISOString()
 }
 
 export type Project = "PBSCR" | "APP"

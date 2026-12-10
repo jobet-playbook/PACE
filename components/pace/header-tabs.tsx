@@ -6,7 +6,7 @@
  * falls back to `current` as soon as the page for the new tab arrives.
  */
 import Link from "next/link"
-import { useState, type MouseEvent } from "react"
+import { useEffect, useState, type MouseEvent } from "react"
 import { cn } from "@/lib/utils"
 import { TABS, type TabId } from "./tabs"
 
@@ -19,6 +19,13 @@ export function HeaderTabs({ current }: { current: TabId }) {
     setSeen(current)
     setClicked(null)
   }
+  // A click whose navigation never lands (cancelled, failed, or redirected to
+  // sign-in) would otherwise leave the clicked tab pulsing: give up after 20s.
+  useEffect(() => {
+    if (clicked === null) return
+    const t = setTimeout(() => setClicked(null), 20_000)
+    return () => clearTimeout(t)
+  }, [clicked])
   const active = clicked ?? current
   const pending = active !== current
 
