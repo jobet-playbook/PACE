@@ -1,319 +1,174 @@
 "use client"
 
-import { useState } from "react"
-import { Card } from "@/components/ui/card"
-import { Badge } from "@/components/ui/badge"
-import {
-  Table,
-  TableHeader,
-  TableHead,
-  TableRow,
-  TableBody,
-  TableCell,
-} from "@/components/ui/table"
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
-import {
-  infraPaceItems,
-  infraHealthMetrics,
-  awsClientMetrics,
-  infraPaceSummary,
-} from "@/lib/dashboard-data"
-import {
-  Server,
-  HelpCircle,
-  TrendingUp,
-  TrendingDown,
-  Minus,
-  AlertTriangle,
-  DollarSign,
-  Activity,
-  Cloud,
-  CheckCircle,
-  Clock,
-} from "lucide-react"
+import { infraPaceItems, infraHealthMetrics, awsClientMetrics, type InfraPaceItem } from "@/lib/dashboard-data"
+import { Card, CardTitle, Answer, Kpi, Notice, PageHeader, SampleTag, Strong } from "@/components/pace/ui"
 import { cn } from "@/lib/utils"
 
-const timeWindows = [
-  { value: "7", label: "Last 7 Days" },
-  { value: "14", label: "Last 14 Days" },
-  { value: "30", label: "Last 30 Days" },
-]
+// Nothing on this tab is read from a real source yet: the items, health
+// figures and AWS clients are placeholders from lib/dashboard-data. Every
+// figure is computed from the items shown, so the tiles and the list agree.
 
-function TrendIcon({ trend, isGoodWhenLow }: { trend: "up" | "down" | "stable"; isGoodWhenLow?: boolean }) {
-  const isGood = isGoodWhenLow ? trend === "down" : trend === "up"
-  if (trend === "stable") return <Minus className="size-3 text-muted-foreground" />
-  if (trend === "up") return <TrendingUp className={cn("size-3", isGood ? "text-chart-2" : "text-destructive")} />
-  return <TrendingDown className={cn("size-3", isGood ? "text-chart-2" : "text-destructive")} />
+const typeSwatch: Record<InfraPaceItem["type"], string> = {
+  "RICE Ticket": "var(--color-chart-1)",
+  "Jira Task": "var(--color-chart-3)",
+  "Weekly Summary": "var(--color-chart-2)",
+}
+
+const th = "px-3 py-2 text-xs font-medium text-muted-foreground"
+const td = "px-3 py-2 text-[13px] tabular-nums"
+
+function spOf(type: InfraPaceItem["type"]) {
+  return infraPaceItems.filter((i) => i.type === type).reduce((s, i) => s + i.sp, 0)
 }
 
 export function InfrastructureDashboard() {
-  const [timeWindow, setTimeWindow] = useState("7")
+  const items = [...infraPaceItems].sort((a, b) => toIso(b.completedDate).localeCompare(toIso(a.completedDate)))
+  const totalSP = items.reduce((s, i) => s + i.sp, 0)
 
-  const paceSummary = timeWindow === "7" 
-    ? infraPaceSummary.last7Days 
-    : timeWindow === "14" 
-      ? infraPaceSummary.last14Days 
-      : infraPaceSummary.last30Days
-
-  const filteredItems = infraPaceItems.filter((item) => {
-    const itemDate = new Date(item.completedDate.replace(/(\d{2})\/(\d{2})\/(\d{2})/, "20$3-$1-$2"))
-    const daysAgo = Math.floor((Date.now() - itemDate.getTime()) / (1000 * 60 * 60 * 24))
-    return daysAgo <= parseInt(timeWindow)
-  })
-
-  const totalAwsClients = awsClientMetrics.length
   const totalRevenue = awsClientMetrics.reduce((s, c) => s + c.monthlyRevenue, 0)
   const totalAwsCost = awsClientMetrics.reduce((s, c) => s + c.awsCost, 0)
-  const avgCostPercent = ((totalAwsCost / totalRevenue) * 100).toFixed(1)
+  const avgCostPercent = totalRevenue > 0 ? (totalAwsCost / totalRevenue) * 100 : 0
 
   return (
-    <TooltipProvider>
-      <div className="flex flex-col gap-4">
-        {/* Header with Tooltip */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="flex size-7 items-center justify-center rounded-md bg-chart-3 text-card">
-              <Server className="size-3.5" />
-            </div>
-            <h2 className="text-sm font-bold text-foreground">Infrastructure Pace Dashboard</h2>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <button className="flex items-center justify-center rounded-full bg-muted p-1 hover:bg-muted/80">
-                  <HelpCircle className="size-3.5 text-muted-foreground" />
-                </button>
-              </TooltipTrigger>
-              <TooltipContent side="right" className="max-w-xs p-3 text-xs">
-                <p className="font-semibold mb-1.5">How Infrastructure Pace is Calculated:</p>
-                <ul className="space-y-1 text-muted-foreground">
-                  <li className="flex items-start gap-1.5">
-                    <CheckCircle className="size-3 mt-0.5 text-chart-2 shrink-0" />
-                    <span><strong>RICE Tickets:</strong> High RICE score performance improvement tickets accepted by Documentation team</span>
-                  </li>
-                  <li className="flex items-start gap-1.5">
-                    <CheckCircle className="size-3 mt-0.5 text-chart-2 shrink-0" />
-                    <span><strong>Jira Tasks:</strong> Tasks confirmed by CTO in their Jira board</span>
-                  </li>
-                  <li className="flex items-start gap-1.5">
-                    <CheckCircle className="size-3 mt-0.5 text-chart-2 shrink-0" />
-                    <span><strong>Weekly Summaries:</strong> Infrastructure improvements documented in weekly reviews</span>
-                  </li>
-                </ul>
-                <p className="mt-2 text-muted-foreground">Story points are assigned to each job-to-be-done and sum to Infrastructure Pace.</p>
-              </TooltipContent>
-            </Tooltip>
-          </div>
-          <Select value={timeWindow} onValueChange={setTimeWindow}>
-            <SelectTrigger className="h-7 w-[140px] text-[13px]">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {timeWindows.map((tw) => (
-                <SelectItem key={tw.value} value={tw.value}>
-                  {tw.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+    <div className="flex flex-col gap-5">
+      <PageHeader title="Infrastructure" tag={<SampleTag />}>
+        Infrastructure pace sums the story points of RICE tickets, CTO-approved Jira tasks and weekly review items.
+      </PageHeader>
 
-        {/* Two-Column Layout */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {/* Left Column: Pace Summary + Pace Items Table */}
-          <div className="flex flex-col gap-3">
-            {/* Pace Summary Cards */}
-            <div className="grid grid-cols-4 gap-2">
-              <Card className="py-3 px-3 gap-0 text-center">
-                <p className="text-xs font-semibold text-muted-foreground">Total SP</p>
-                <p className="text-lg font-bold text-foreground tabular-nums">{paceSummary.totalSP}</p>
-              </Card>
-              <Card className="py-3 px-3 gap-0 text-center">
-                <p className="text-xs font-semibold text-muted-foreground">RICE Tix</p>
-                <p className="text-lg font-bold text-chart-1 tabular-nums">{paceSummary.riceTickets}</p>
-              </Card>
-              <Card className="py-3 px-3 gap-0 text-center">
-                <p className="text-xs font-semibold text-muted-foreground">Jira Tasks</p>
-                <p className="text-lg font-bold text-chart-3 tabular-nums">{paceSummary.jiraTasks}</p>
-              </Card>
-              <Card className="py-3 px-3 gap-0 text-center">
-                <p className="text-xs font-semibold text-muted-foreground">Weekly</p>
-                <p className="text-lg font-bold text-chart-2 tabular-nums">{paceSummary.weeklySummary}</p>
-              </Card>
-            </div>
+      <Notice>
+        <Strong>Not connected yet.</Strong> Everything on this tab is sample data, so the layout can be reviewed:
+        the items are not read from Jira, and the health and AWS figures are not read from monitoring or billing.
+      </Notice>
 
-            {/* Pace Items Table */}
-            <Card className="px-5 py-4 gap-0">
-              <div className="flex items-center gap-1.5 mb-2">
-                <Activity className="size-3 text-primary" />
-                <p className="text-[13px] font-semibold text-muted-foreground">
-                  Infrastructure Pace Items ({filteredItems.length})
-                </p>
-              </div>
-              <div className="max-h-[320px] overflow-y-auto">
-                <Table>
-                  <TableHeader>
-                    <TableRow className="hover:bg-transparent">
-                      <TableHead className="text-xs h-7 font-semibold">ID</TableHead>
-                      <TableHead className="text-xs h-7 font-semibold">Description</TableHead>
-                      <TableHead className="text-xs h-7 font-semibold">Type</TableHead>
-                      <TableHead className="text-xs h-7 font-semibold text-center">SP</TableHead>
-                      <TableHead className="text-xs h-7 font-semibold">Date</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {filteredItems.map((item) => (
-                      <TableRow key={item.id} className="hover:bg-muted/30">
-                        <TableCell className="text-[13px] py-1.5 font-medium text-primary">{item.id}</TableCell>
-                        <TableCell className="text-[13px] py-1.5 max-w-[200px] truncate" title={item.description}>
-                          {item.description}
-                        </TableCell>
-                        <TableCell className="text-[13px] py-1.5">
-                          <Badge
-                            variant="outline"
-                            className={cn(
-                              "text-[13px] px-1.5 py-0",
-                              item.type === "RICE Ticket" && "border-chart-1 text-chart-1",
-                              item.type === "Jira Task" && "border-chart-3 text-chart-3",
-                              item.type === "Weekly Summary" && "border-chart-2 text-chart-2"
-                            )}
-                          >
-                            {item.type}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="text-[13px] py-1.5 text-center font-semibold tabular-nums">{item.sp}</TableCell>
-                        <TableCell className="text-[13px] py-1.5 text-muted-foreground tabular-nums">{item.completedDate}</TableCell>
-                      </TableRow>
-                    ))}
-                    {filteredItems.length === 0 && (
-                      <TableRow>
-                        <TableCell colSpan={5} className="text-center text-[13px] py-4 text-muted-foreground">
-                          No items in selected time window
-                        </TableCell>
-                      </TableRow>
-                    )}
-                  </TableBody>
-                </Table>
-              </div>
-            </Card>
-          </div>
-
-          {/* Right Column: Health Metrics + AWS Costs */}
-          <div className="flex flex-col gap-3">
-            {/* Health Metrics */}
-            <Card className="px-5 py-4 gap-0">
-              <div className="flex items-center gap-1.5 mb-2">
-                <AlertTriangle className="size-3 text-destructive" />
-                <p className="text-[13px] font-semibold text-muted-foreground">
-                  Infrastructure Health Metrics
-                </p>
-              </div>
-              <div className="grid grid-cols-3 gap-2">
-                {infraHealthMetrics.map((metric) => {
-                  const delta = metric.current - metric.previous
-                  const deltaPercent = metric.previous !== 0 ? ((delta / metric.previous) * 100).toFixed(1) : "0"
-                  const isGood = metric.isGoodWhenLow ? delta < 0 : delta > 0
-                  return (
-                    <div key={metric.label} className="flex flex-col gap-0.5 rounded-md border border-border bg-muted/30 p-2">
-                      <p className="text-xs font-semibold text-muted-foreground truncate">{metric.label}</p>
-                      <div className="flex items-baseline gap-1">
-                        <span className="text-base font-bold tabular-nums text-foreground">
-                          {metric.current.toLocaleString()}
-                        </span>
-                        <span className="text-xs text-muted-foreground">{metric.unit}</span>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <TrendIcon trend={metric.trend} isGoodWhenLow={metric.isGoodWhenLow} />
-                        <span className={cn("text-xs font-medium tabular-nums", isGood ? "text-chart-2" : "text-destructive")}>
-                          {delta > 0 ? "+" : ""}{deltaPercent}%
-                        </span>
-                        <span className="text-xs text-muted-foreground">vs prev</span>
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            </Card>
-
-            {/* AWS Clients Summary */}
-            <Card className="px-5 py-4 gap-0">
-              <div className="flex items-center justify-between mb-2">
-                <div className="flex items-center gap-1.5">
-                  <Cloud className="size-3 text-chart-3" />
-                  <p className="text-[13px] font-semibold text-muted-foreground">
-                    AWS Client Metrics
-                  </p>
-                </div>
-                <div className="flex items-center gap-3 text-xs">
-                  <span className="text-muted-foreground">
-                    <strong className="text-foreground">{totalAwsClients}</strong> Clients
-                  </span>
-                  <span className="text-muted-foreground">
-                    Avg Cost: <strong className={cn("text-foreground", parseFloat(avgCostPercent) > 10 ? "text-destructive" : "text-chart-2")}>{avgCostPercent}%</strong> of Rev
-                  </span>
-                </div>
-              </div>
-              <div className="max-h-[200px] overflow-y-auto">
-                <Table>
-                  <TableHeader>
-                    <TableRow className="hover:bg-transparent">
-                      <TableHead className="text-xs h-7 font-semibold">Client</TableHead>
-                      <TableHead className="text-xs h-7 font-semibold text-right">Revenue</TableHead>
-                      <TableHead className="text-xs h-7 font-semibold text-right">AWS Cost</TableHead>
-                      <TableHead className="text-xs h-7 font-semibold text-right">% of Rev</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {awsClientMetrics.map((client) => (
-                      <TableRow key={client.clientName} className="hover:bg-muted/30">
-                        <TableCell className="text-[13px] py-1.5 font-medium">{client.clientName}</TableCell>
-                        <TableCell className="text-[13px] py-1.5 text-right tabular-nums">
-                          ${client.monthlyRevenue.toLocaleString()}
-                        </TableCell>
-                        <TableCell className="text-[13px] py-1.5 text-right tabular-nums">
-                          ${client.awsCost.toLocaleString()}
-                        </TableCell>
-                        <TableCell className="text-[13px] py-1.5 text-right tabular-nums">
-                          <span className={cn("font-semibold", client.costAsPercentOfRevenue > 10 ? "text-destructive" : "text-chart-2")}>
-                            {client.costAsPercentOfRevenue.toFixed(1)}%
-                          </span>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-              {/* Totals Row */}
-              <div className="flex items-center justify-between border-t border-border pt-2 mt-2">
-                <span className="text-[13px] font-semibold text-muted-foreground">TOTAL</span>
-                <div className="flex items-center gap-4 text-[13px]">
-                  <span className="tabular-nums">
-                    <DollarSign className="size-2.5 inline text-muted-foreground" />
-                    <strong>{totalRevenue.toLocaleString()}</strong>
-                  </span>
-                  <span className="tabular-nums">
-                    <Cloud className="size-2.5 inline text-chart-3" />
-                    <strong>${totalAwsCost.toLocaleString()}</strong>
-                  </span>
-                  <span className={cn("font-bold", parseFloat(avgCostPercent) > 10 ? "text-destructive" : "text-chart-2")}>
-                    {avgCostPercent}%
-                  </span>
-                </div>
-              </div>
-            </Card>
-          </div>
-        </div>
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <Kpi label="Infrastructure pace" value={totalSP} unit="SP" foot={`${items.length} items`} />
+        <Kpi label="RICE tickets" value={spOf("RICE Ticket")} unit="SP" foot="accepted by the Docs team" />
+        <Kpi label="Jira tasks" value={spOf("Jira Task")} unit="SP" foot="approved by the CTO" />
+        <Kpi label="Weekly review items" value={spOf("Weekly Summary")} unit="SP" foot="from weekly reviews" />
       </div>
-    </TooltipProvider>
+
+      <Card label="Infrastructure pace items">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <CardTitle>Pace items</CardTitle>
+            <Answer>
+              <Strong>{items.length} items</Strong> worth {totalSP} SP, newest first.
+            </Answer>
+          </div>
+          <SampleTag />
+        </div>
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full min-w-[640px]">
+            <thead>
+              <tr className="border-b border-border text-left">
+                <th className={cn(th, "pl-0")}>Item</th>
+                <th className={th}>Description</th>
+                <th className={th}>Type</th>
+                <th className={th}>Owner</th>
+                <th className={cn(th, "text-right")}>SP</th>
+                <th className={cn(th, "pr-0 text-right")}>Done</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((item) => (
+                <tr key={item.id} className="border-b border-border/60 last:border-0">
+                  <td className={cn(td, "pl-0 font-medium")}>{item.id}</td>
+                  <td className={td}>{item.description}</td>
+                  <td className={td}>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="inline-block size-2 rounded-[2px]" style={{ background: typeSwatch[item.type] }} aria-hidden />
+                      {item.type}
+                    </span>
+                  </td>
+                  <td className={cn(td, "text-muted-foreground")}>{item.assignee}</td>
+                  <td className={cn(td, "text-right font-semibold")}>{item.sp}</td>
+                  <td className={cn(td, "pr-0 text-right text-muted-foreground")}>{item.completedDate}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <Card label="Infrastructure health">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <CardTitle>Health</CardTitle>
+              <Answer>Errors, response time and uptime against the period before.</Answer>
+            </div>
+            <SampleTag />
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-3">
+            {infraHealthMetrics.map((m) => {
+              const change = m.previous !== 0 ? ((m.current - m.previous) / m.previous) * 100 : 0
+              const good = m.isGoodWhenLow ? change < 0 : change > 0
+              return (
+                <div key={m.label} className="rounded-lg bg-sunken/60 px-4 py-3">
+                  <div className="text-[13px] text-muted-foreground">{m.label}</div>
+                  <div className="mt-1 text-xl font-semibold tabular-nums">
+                    {m.current.toLocaleString("en-US")}
+                    {m.unit !== "count" ? <span className="ml-1 text-sm font-normal text-muted-foreground">{m.unit}</span> : null}
+                  </div>
+                  <div className={cn("mt-1 text-[13px] tabular-nums", change === 0 ? "text-muted-foreground" : good ? "text-good" : "text-bad")}>
+                    {change > 0 ? "↑" : change < 0 ? "↓" : ""} {Math.abs(change).toFixed(1)}% <span className="text-muted-foreground">vs before</span>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </Card>
+
+        <Card label="AWS cost by client">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <CardTitle>AWS cost by client</CardTitle>
+              <Answer>
+                AWS costs <Strong>{avgCostPercent.toFixed(1)}% of revenue</Strong> across {awsClientMetrics.length} clients. Above 10% shows in red.
+              </Answer>
+            </div>
+            <SampleTag />
+          </div>
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full">
+              <thead>
+                <tr className="border-b border-border text-right">
+                  <th className={cn(th, "pl-0 text-left")}>Client</th>
+                  <th className={th}>Revenue a month</th>
+                  <th className={th}>AWS cost</th>
+                  <th className={cn(th, "pr-0")}>% of revenue</th>
+                </tr>
+              </thead>
+              <tbody>
+                {awsClientMetrics.map((c) => (
+                  <tr key={c.clientName} className="border-b border-border/60 text-right last:border-0">
+                    <td className={cn(td, "pl-0 text-left font-medium")}>{c.clientName}</td>
+                    <td className={td}>${c.monthlyRevenue.toLocaleString("en-US")}</td>
+                    <td className={td}>${c.awsCost.toLocaleString("en-US")}</td>
+                    <td className={cn(td, "pr-0 font-semibold", c.costAsPercentOfRevenue > 10 ? "text-bad" : "text-good")}>
+                      {c.costAsPercentOfRevenue.toFixed(1)}%
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr className="border-t border-border text-right font-semibold">
+                  <td className={cn(td, "pl-0 text-left")}>Total</td>
+                  <td className={td}>${totalRevenue.toLocaleString("en-US")}</td>
+                  <td className={td}>${totalAwsCost.toLocaleString("en-US")}</td>
+                  <td className={cn(td, "pr-0", avgCostPercent > 10 ? "text-bad" : "text-good")}>{avgCostPercent.toFixed(1)}%</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </Card>
+      </div>
+    </div>
   )
+}
+
+/** "02/20/26" → "2026-02-20", for sorting. */
+function toIso(mmddyy: string) {
+  const [mm, dd, yy] = mmddyy.split("/")
+  return `20${yy}-${mm}-${dd}`
 }

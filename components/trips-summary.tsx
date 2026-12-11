@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { cn } from "@/lib/utils"
-import { Card, CardTitle, Answer, Strong } from "@/components/pace/ui"
+import { Card, CardTitle, Answer, Strong, SampleTag } from "@/components/pace/ui"
 import { TripsLineChart } from "@/components/pace-line-chart"
 import {
   tripsTeams,
@@ -51,14 +51,6 @@ function isTbd(team: { members: { name: string }[] }) {
   return team.members.length === 1 && team.members[0].name === "TBD"
 }
 
-function SampleTag() {
-  return (
-    <span className="rounded-full bg-sunken px-2 py-0.5 text-[13px] font-medium text-muted-foreground" title="Static numbers, not yet read from Jira">
-      sample data
-    </span>
-  )
-}
-
 interface TripsSummaryProps {
   testingMembers?: TripsMemberPace[]
   crMembers?: TripsMemberPace[]
@@ -94,13 +86,18 @@ export function TripsSummary({ testingMembers, crMembers, docMembers, supportMem
       totalTix,
       delta: computeDelta(totalPace, totalAvg60Daily, days),
       tbd: isTbd(team),
+      // No live source answered, so these are the static placeholder people.
+      sample: !isTbd(team) && !liveOverrides[team.key]?.length,
     }
   })
 
-  const tripsTotal = letterTotals.reduce((s, l) => s + l.totalPace, 0)
+  // The headline counts live letters only; sample letters would inflate it.
+  const liveTotals = letterTotals.filter((l) => !l.tbd && !l.sample)
+  const sampleLetters = letterTotals.filter((l) => l.sample).map((l) => l.team.key)
+  const tripsTotal = liveTotals.reduce((s, l) => s + l.totalPace, 0)
   const tripsDelta = computeDelta(
     tripsTotal,
-    teams.reduce((s, t) => s + t.members.reduce((a, m) => a + m.avg60DailyPace, 0), 0),
+    liveTotals.reduce((s, l) => s + l.team.members.reduce((a, m) => a + m.avg60DailyPace, 0), 0),
     days,
   )
   const devTotal = devTeamMembers.reduce((s, m) => s + m.pace[days], 0)
@@ -121,6 +118,9 @@ export function TripsSummary({ testingMembers, crMembers, docMembers, supportMem
               </>
             ) : null}
             .
+            {sampleLetters.length ? (
+              <> {sampleLetters.join(", ")} {sampleLetters.length === 1 ? "shows" : "show"} sample data and {sampleLetters.length === 1 ? "is" : "are"} not counted.</>
+            ) : null}
           </p>
         </div>
         <div role="group" aria-label="Range" className="flex gap-0.5 rounded-lg bg-sunken p-[3px]">
@@ -152,6 +152,7 @@ export function TripsSummary({ testingMembers, crMembers, docMembers, supportMem
             letter={lt.team.key}
             name={lt.team.label.replace(/^[A-Z] - /, "")}
             muted={lt.tbd}
+            sample={lt.sample}
             value={lt.tbd ? "–" : lt.totalPace.toFixed(1)}
             foot={lt.tbd ? <span className="text-muted-foreground">Not tracked yet</span> : <Delta delta={lt.delta} suffix="vs 60d" />}
             sub={lt.tbd ? null : `${lt.totalSP} SP · ${lt.totalTix} tickets`}
@@ -161,6 +162,7 @@ export function TripsSummary({ testingMembers, crMembers, docMembers, supportMem
           swatch={letterSwatch.Dev}
           letter="D"
           name="Software dev"
+          sample
           value={devTotal.toFixed(1)}
           foot={<Delta delta={devDelta} suffix="vs 60d" />}
           sub={
@@ -179,7 +181,7 @@ export function TripsSummary({ testingMembers, crMembers, docMembers, supportMem
         {letterTotals
           .filter((lt) => !lt.tbd)
           .map((lt) => (
-            <TeamTable key={`${lt.team.key}-${days}`} team={lt.team} days={days} swatch={letterSwatch[lt.team.key]} />
+            <TeamTable key={`${lt.team.key}-${days}`} team={lt.team} days={days} swatch={letterSwatch[lt.team.key]} sample={lt.sample} />
           ))}
         <DevTable key={`dev-${days}`} devMembers={devTeamMembers} days={days} />
       </div>
@@ -199,6 +201,7 @@ function Tile({
   foot,
   sub,
   muted,
+  sample,
 }: {
   swatch: string
   letter: string
@@ -207,6 +210,7 @@ function Tile({
   foot: React.ReactNode
   sub: React.ReactNode
   muted?: boolean
+  sample?: boolean
 }) {
   return (
     <div className={cn("rounded-xl border border-border bg-card px-5 py-4", muted && "bg-sunken/50")}>
@@ -218,7 +222,8 @@ function Tile({
         >
           {letter}
         </span>
-        <span className="truncate">{name}</span>
+        <span className="min-w-0 flex-1 truncate">{name}</span>
+        {sample ? <SampleTag /> : null}
       </div>
       <div className={cn("mt-2 text-[28px] font-semibold leading-none tracking-[-0.02em] tabular-nums", muted && "text-muted-foreground")}>
         {value}
@@ -276,7 +281,7 @@ function TableHead({ swatch, title, sub, tag }: { swatch: string; title: string;
   )
 }
 
-function TeamTable({ team, days, swatch }: { team: TripsLetterTeam; days: DayWindow; swatch: string }) {
+function TeamTable({ team, days, swatch, sample }: { team: TripsLetterTeam; days: DayWindow; swatch: string; sample?: boolean }) {
   const { rows, hidden, showAll, setShowAll } = useActiveSplit(team.members, days)
   const totalPace = team.members.reduce((s, m) => s + m.pace[days], 0)
   const totalSP = team.members.reduce((s, m) => s + m.sp[days], 0)
@@ -285,7 +290,7 @@ function TeamTable({ team, days, swatch }: { team: TripsLetterTeam; days: DayWin
 
   return (
     <Card label={team.label}>
-      <TableHead swatch={swatch} title={team.label.replace(" - ", " · ")} sub={team.fullLabel} />
+      <TableHead swatch={swatch} title={team.label.replace(" - ", " · ")} sub={team.fullLabel} tag={sample ? <SampleTag /> : undefined} />
       {rows.length === 0 ? (
         <p className="mt-4 text-sm text-muted-foreground">Nobody logged work in the last {days} days.</p>
       ) : (

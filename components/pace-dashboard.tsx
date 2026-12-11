@@ -10,7 +10,8 @@ import { PaceLineChart } from "@/components/pace-line-chart"
 import { AIInsights } from "@/components/ai-insights"
 import { EscapedBugsTable } from "@/components/escaped-bugs"
 import type { SnapshotMetrics, Ticket, TeamMemberPerformance, AIInsight, EscapedBug } from "@/lib/dashboard-data"
-import { Filter, BarChart3, Users, User, AlertCircle, Sparkles, ShieldAlert } from "lucide-react"
+import { Users, User, AlertCircle, Sparkles, ShieldAlert } from "lucide-react"
+import { PageHeader, Kpi, Strong, Empty } from "@/components/pace/ui"
 
 interface PaceDashboardTabProps {
   label: string
@@ -98,14 +99,22 @@ export function PaceDashboardTab({
 
   const totalIssues = filteredCritical.length + filteredAging.length
 
+  // Headline figures: the last 7 days against the 7 before.
+  const week = perfData.today
+  const sp7 = metrics.spThroughput.last7
+  const spDelta = metrics.spThroughput.prior7 > 0 ? metrics.spThroughput.last7Delta : null
+  const firstPassRate = week.tickets > 0 ? (week.firstPass / week.tickets) * 100 : null
+  const priorFirstPassRate = perfData.previous.tickets > 0 ? (perfData.previous.firstPass / perfData.previous.tickets) * 100 : null
+  const allIssues = (criticalTickets?.length ?? 0) + (agingTickets?.length ?? 0)
+
   return (
-    <div className="flex flex-col gap-4">
-      {/* Filters */}
-      <div className="flex flex-wrap items-center gap-2.5 rounded-lg bg-card border border-border px-3 py-2.5">
-        <Filter className="size-3.5 text-muted-foreground" />
-        <span className="text-[13px] font-semibold text-muted-foreground">Filters</span>
+    <div className="flex flex-col gap-5">
+      <PageHeader
+        title={label}
+        right={
+          <>
         <Select value={filterMember} onValueChange={setFilterMember}>
-          <SelectTrigger className="h-7 w-[180px] text-[13px]">
+          <SelectTrigger className="h-9 w-[180px] text-[13px]">
             <SelectValue placeholder="Team Member" />
           </SelectTrigger>
           <SelectContent>
@@ -116,7 +125,7 @@ export function PaceDashboardTab({
           </SelectContent>
         </Select>
         <Select value={filterStatus} onValueChange={setFilterStatus}>
-          <SelectTrigger className="h-7 w-[160px] text-[13px]">
+          <SelectTrigger className="h-9 w-[160px] text-[13px]">
             <SelectValue placeholder="Status" />
           </SelectTrigger>
           <SelectContent>
@@ -134,11 +143,57 @@ export function PaceDashboardTab({
             Clear
           </button>
         )}
+          </>
+        }
+      >
+        <Strong>{sp7} SP</Strong> went through {label} in the last 7 days
+        {spDelta !== null ? (
+          <>
+            , <span className={spDelta >= 0 ? "text-good" : "text-bad"}>{spDelta >= 0 ? "↑" : "↓"} {Math.abs(Math.round(spDelta))}%</span> vs the 7 days before
+          </>
+        ) : null}
+        .{" "}
+        {firstPassRate !== null ? (
+          <>
+            <Strong>{week.firstPass} of {week.tickets}</Strong> tickets passed on the first try.
+          </>
+        ) : (
+          <>No tickets reached {label} this week.</>
+        )}
+      </PageHeader>
+
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <Kpi
+          label="Story points, last 7 days"
+          value={sp7}
+          unit="SP"
+          foot={`${metrics.spThroughput.prior7} SP the 7 days before`}
+        />
+        <Kpi
+          label="Tickets, last 7 days"
+          value={week.tickets}
+          foot={`${perfData.previous.tickets} the 7 days before`}
+        />
+        <Kpi
+          label="Passed on the first try"
+          value={firstPassRate === null ? "–" : `${Math.round(firstPassRate)}%`}
+          foot={
+            priorFirstPassRate === null
+              ? `${week.repeatPass} needed another pass`
+              : `${Math.round(priorFirstPassRate)}% the 7 days before`
+          }
+        />
+        <Kpi
+          label="Open issues"
+          value={allIssues}
+          tone={allIssues > 0 ? "warn" : undefined}
+          foot={allIssues > 0 ? "Re-entered or aging tickets, see Issues" : "Nothing re-entered or aging"}
+        />
       </div>
 
       {/* Inner Subtabs */}
       <Tabs defaultValue="team" className="gap-3">
-        <TabsList className="h-8 bg-muted/50">
+        <TabsList className="h-9 bg-sunken">
           <TabsTrigger value="team" className="gap-1 px-3 text-[13px]">
             <Users className="size-3" />
             <span>Team Metrics</span>
@@ -151,7 +206,7 @@ export function PaceDashboardTab({
             <AlertCircle className="size-3" />
             <span>Issues</span>
             {totalIssues > 0 && (
-              <span className="ml-0.5 flex size-4 items-center justify-center rounded-full bg-destructive text-destructive-foreground text-[13px] font-bold">
+              <span className="ml-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 bg-destructive text-destructive-foreground text-[11px] font-semibold tabular-nums">
                 {totalIssues}
               </span>
             )}
@@ -160,7 +215,7 @@ export function PaceDashboardTab({
             <Sparkles className="size-3" />
             <span>AI Insights</span>
             {aiInsights.length > 0 && (
-              <span className="ml-0.5 flex size-4 items-center justify-center rounded-full bg-chart-2 text-card text-[13px] font-bold">
+              <span className="ml-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 bg-chart-2 text-card text-[11px] font-semibold tabular-nums">
                 {aiInsights.length}
               </span>
             )}
@@ -170,7 +225,7 @@ export function PaceDashboardTab({
               <ShieldAlert className="size-3" />
               <span>Escaped Bugs</span>
               {escapedBugs.length > 0 && (
-                <span className="ml-0.5 flex size-4 items-center justify-center rounded-full bg-destructive text-destructive-foreground text-[13px] font-bold">
+                <span className="ml-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 bg-destructive text-destructive-foreground text-[11px] font-semibold tabular-nums">
                   {escapedBugs.length}
                 </span>
               )}
@@ -183,10 +238,7 @@ export function PaceDashboardTab({
           <div className="flex flex-col gap-4">
             {/* Snapshot Cards */}
             <div>
-              <div className="flex items-center gap-1.5 mb-2">
-                <BarChart3 className="size-3.5 text-primary" />
-                <h2 className="text-xs font-semibold text-foreground">{"Today's Snapshot"}</h2>
-              </div>
+              <h2 className="mb-2.5 text-base font-semibold tracking-[-0.01em]">All metrics</h2>
               <div className="grid grid-cols-2 lg:grid-cols-3 gap-2">
                 <MetricCard title={throughputLabel}>
                   <MetricValue label="Last 7 Days" value={`${metrics.spThroughput.last7} SP`} delta={metrics.spThroughput.last7Delta} prior={metrics.spThroughput.prior7} />
@@ -199,7 +251,7 @@ export function PaceDashboardTab({
                 </MetricCard>
 
                 <MetricCard title={finalVolumeLabel}>
-                  <MetricValue label="Total Tickets" value={`${metrics.assignedVolume.totalTickets} Tix`} />
+                  <MetricValue label="Total Tickets" value={`${metrics.assignedVolume.totalTickets} tickets`} />
                   <MetricValue label="Total SP" value={`${metrics.assignedVolume.totalSP} SP`} />
                 </MetricCard>
 
@@ -245,9 +297,7 @@ export function PaceDashboardTab({
         {/* ==================== INDIVIDUAL METRICS ==================== */}
         <TabsContent value="individual">
           <div className="flex flex-col gap-3">
-            <div className="rounded-lg bg-primary px-3 py-2">
-              <h3 className="text-xs font-semibold text-primary-foreground">Individual Breakdown</h3>
-            </div>
+            <h3 className="m-0 text-base font-semibold tracking-[-0.01em]">Individual breakdown</h3>
             <IndividualPerformance
               members={teamMembers}
               todayDate={perfData.today.date}
@@ -260,9 +310,11 @@ export function PaceDashboardTab({
         <TabsContent value="issues">
           <div className="flex flex-col gap-4">
             {filteredCritical.length === 0 && filteredAging.length === 0 ? (
-              <div className="rounded-lg border border-border bg-card px-4 py-8 text-center text-xs text-muted-foreground">
-                No issues found matching the current filters.
-              </div>
+              <Empty title={criticalTickets.length + agingTickets.length === 0 ? "No open issues" : "No issues match these filters"}>
+                {criticalTickets.length + agingTickets.length === 0
+                  ? `Nothing has re-entered ${label} or sat in it for more than 3 business days.`
+                  : "Clear the team member or status filter to see them all."}
+              </Empty>
             ) : (
               <>
                 <TicketTable tickets={filteredCritical} title={critTableTitle} variant="critical" />

@@ -29,6 +29,7 @@ import {
   BookOpen,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { PageHeader, SampleTag, Notice, Strong } from "@/components/pace/ui"
 
 interface KDSubtabProps {
   category: KDCategory
@@ -375,18 +376,14 @@ function KDSubtab({ category, docs, editLog }: KDSubtabProps) {
 export function ClientKnowledgeDashboard() {
   return (
     <div className="flex flex-col gap-4">
-      {/* Header */}
-      <div>
-        <div className="flex items-center gap-2">
-          <BookOpen className="size-5 text-brand" />
-          <h1 className="m-0 text-[22px] font-semibold tracking-[-0.02em]">
-            Client.MD knowledge docs
-          </h1>
-        </div>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Daily additions to knowledge docs. Edit and save to add officially to files. All edits are logged.
-        </p>
-      </div>
+      <PageHeader title="Client.MD knowledge docs" tag={<SampleTag />}>
+        Daily additions to the knowledge docs, grouped by Core, Code Review and Testing, with a log of every edit.
+      </PageHeader>
+
+      <Notice>
+        <Strong>Not connected yet.</Strong> These are example docs from February. Adding or editing a doc here only
+        changes this page: nothing is saved, and it resets when you reload.
+      </Notice>
 
       {/* Category Tabs */}
       <Tabs defaultValue="core" className="gap-4">

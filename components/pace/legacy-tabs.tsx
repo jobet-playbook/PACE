@@ -16,6 +16,7 @@ import { InfrastructureDashboard } from "@/components/infrastructure-dashboard"
 import { SupportDashboard } from "@/components/support-dashboard"
 import { ClientKnowledgeDashboard } from "@/components/client-knowledge-dashboard"
 import { useEffect, useMemo, useState } from "react"
+import { Empty } from "@/components/pace/ui"
 
 export type LegacyTab = "trips" | "documentation" | "code-review" | "infrastructure" | "support" | "client-md" | "data-model"
 
@@ -30,6 +31,7 @@ export function LegacyTabs({ tab, testingMembers }: { tab: LegacyTab; testingMem
   const [docLoading, setDocLoading] = useState(true)
   const [supportData, setSupportData] = useState<any>(null)
   const [supportLoading, setSupportLoading] = useState(true)
+  const [supportError, setSupportError] = useState<string | null>(null)
   const [crRaw, setCrRaw] = useState<any>(null)
   const [docRaw, setDocRaw] = useState<any>(null)
 
@@ -411,10 +413,11 @@ export function LegacyTabs({ tab, testingMembers }: { tab: LegacyTab; testingMem
       try {
         const res = await fetch('/api/support-metrics/live')
         const d = await res.json()
-        if (d.error) { setSupportData(null); return }
+        if (d.error) { setSupportData(null); setSupportError(String(d.error)); return }
         setSupportData(d)
       } catch {
         setSupportData(null)
+        setSupportError("The support route did not answer.")
       } finally {
         setSupportLoading(false)
       }
@@ -506,18 +509,23 @@ export function LegacyTabs({ tab, testingMembers }: { tab: LegacyTab; testingMem
     })
   }, [supportData])
 
-  const empty = (what: string) => (
+  const loading = (what: string) => (
     <div className="flex h-96 items-center justify-center">
-      <p className="text-muted-foreground">{what}</p>
+      <p className="text-sm text-muted-foreground">Loading {what}…</p>
     </div>
+  )
+  const failed = (what: string) => (
+    <Empty title={`${what} data did not load`}>
+      The live route returned an error or no rows. Reload the page; if it stays empty, check the latest Jira ingest run.
+    </Empty>
   )
 
   switch (tab) {
     case "trips":
       return <TripsSummary testingMembers={testingMembers} crMembers={crMembers} docMembers={docMembers} supportMembers={supportMembers} />
     case "documentation":
-      if (docLoading) return empty("Loading Documentation data...")
-      if (!docData) return empty("No Documentation data available")
+      if (docLoading) return loading("Documentation data")
+      if (!docData) return failed("Documentation")
       return (
         <PaceDashboardTab
           label="Documentation"
@@ -543,8 +551,8 @@ export function LegacyTabs({ tab, testingMembers }: { tab: LegacyTab; testingMem
         />
       )
     case "code-review":
-      if (crLoading) return empty("Loading Code Review data...")
-      if (!crData) return empty("No Code Review data available")
+      if (crLoading) return loading("Code Review data")
+      if (!crData) return failed("Code Review")
       return (
         <PaceDashboardTab
           label="Code Review"
@@ -572,7 +580,7 @@ export function LegacyTabs({ tab, testingMembers }: { tab: LegacyTab; testingMem
     case "infrastructure":
       return <InfrastructureDashboard />
     case "support":
-      return <SupportDashboard liveData={supportData} loading={supportLoading} />
+      return <SupportDashboard liveData={supportData} loading={supportLoading} error={supportError} />
     case "client-md":
       return <ClientKnowledgeDashboard />
     case "data-model":

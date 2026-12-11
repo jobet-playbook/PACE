@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react"
 import { Card } from "@/components/ui/card"
+import { SampleTag } from "@/components/pace/ui"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import {
   LineChart,
@@ -14,7 +15,7 @@ import {
   ResponsiveContainer,
 } from "recharts"
 import { generateChartData, generateTripsChartData, type DateRange, type TimeWindow } from "@/lib/chart-data"
-import { Calendar, Clock, TrendingUp } from "lucide-react"
+import { Calendar, Clock } from "lucide-react"
 
 // ============================================================
 // Pace Tab Line Chart (QA / Docs / Code Review)
@@ -51,12 +52,15 @@ export function PaceLineChart({ dashboardType, allMembers }: PaceLineChartProps)
   }
 
   return (
-    <Card className="gap-0 px-5 py-4">
+    <Card className="gap-0 rounded-xl px-6 py-[22px] shadow-none">
       {/* Chart Header + Filters */}
       <div className="flex flex-col gap-2 mb-3">
-        <div className="flex items-center gap-2">
-          <TrendingUp className="size-3.5 text-primary" />
-          <h3 className="text-xs font-semibold text-foreground">Trend Analysis</h3>
+        <div>
+          <h2 className="m-0 flex items-center gap-2 text-base font-semibold tracking-[-0.01em]">
+            Trend
+            <SampleTag title="Generated numbers, not read from Jira yet" />
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">This chart is a placeholder until the trend is read from Jira.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-1.5">
@@ -208,9 +212,7 @@ export function TripsLineChart() {
         <div>
           <h2 className="m-0 flex items-center gap-2 text-base font-semibold tracking-[-0.01em]">
             TRIPS trend
-            <span className="rounded-full bg-sunken px-2 py-0.5 text-[13px] font-medium text-muted-foreground" title="Static numbers, not yet read from Jira">
-              sample data
-            </span>
+            <SampleTag />
           </h2>
           <p className="mt-1.5 text-sm text-muted-foreground">Pace per letter over time. Click a series to hide or show it.</p>
         </div>

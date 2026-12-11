@@ -327,12 +327,6 @@ export const awsClientMetrics: AWSClientMetric[] = [
   { clientName: "FacilityPro", monthlyRevenue: 6800, awsCost: 612, costAsPercentOfRevenue: 9.0 },
 ]
 
-export const infraPaceSummary = {
-  last7Days: { totalSP: 24, riceTickets: 13, jiraTasks: 8, weeklySummary: 3, itemCount: 4 },
-  last14Days: { totalSP: 47, riceTickets: 31, jiraTasks: 11, weeklySummary: 5, itemCount: 7 },
-  last30Days: { totalSP: 60, riceTickets: 39, jiraTasks: 16, weeklySummary: 5, itemCount: 10 },
-}
-
 // ============================================================
 // Support Pace Dashboard Data
 // ============================================================
