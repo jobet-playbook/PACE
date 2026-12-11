@@ -38,7 +38,7 @@ Helper functions (service role only): `pace_tz()`, `pace_status_has_stage(...)`,
 
 ### Metric views and functions (migration `010_pace_metric_views.sql`, AI-1289)
 
-Read-only, over the 009 tables. Views are `security_invoker`; views and functions are service role only. Soft-deleted issues drop out of every metric.
+Read-only, over the 009 tables. Plain views are `security_invoker`; materialized views (011) can't be, so they rely on grants. Views and functions are service role only. Soft-deleted issues drop out of every metric.
 
 Migration `011_materialize_hot_views.sql` stores the five hot views as materialized views (same names; 010 definitions kept as `*_source` views). They refresh when a `pace_sync_runs` row gets `finished_at`, and when `pace_status_map` or `pace_business_holidays` changes; each refresh is logged in `pace_derived_refreshes`. After any other hand edit to the raw tables, or a change to `pace_qa_pass_includes_candidates()`, run `select public.pace_refresh_derived();`.
 
@@ -70,6 +70,17 @@ Migration `011_materialize_hot_views.sql` stores the five hot views as materiali
 | `pace_qa_tester_trend(account, grain, range, as_of, project)` | function | One tester per period: tickets, SP, Pace SP, first/repeat passes, avg QA-to-pass, pass and pushback events, return rate |
 | `pace_prd_ready_events` | view | First "ready for dev" move per ticket, with owner and roster status |
 | `pace_prd_ready_by_owner(start, end, project)` | function | Ready for Dev per owner and team, off-roster owners under `Other` |
+
+Added by migration `011_materialize_hot_views.sql` ("derived" = the materialized views built from the raw tables):
+
+| Name | Kind | Purpose |
+|------|------|---------|
+| `pace_transitions_source`, `pace_status_intervals_source`, `pace_issue_milestones_source`, `pace_time_to_done_source`, `pace_qa_events_source` | view | 010's definitions word for word; each materialized view of the same name minus `_source` is built from them |
+| `pace_derived_refreshes` | table | One row per refresh: reason, start, finish, error |
+| `pace_refresh_derived(reason)` | function | Refreshes the five materialized views in dependency order and logs the run |
+| `pace_refresh_derived_safe(reason)` | function | Same, but catches and logs errors (including timeouts) so the caller still succeeds |
+| `pace_refresh_derived_on_finish()` | trigger function | On `pace_sync_runs`: refreshes when `finished_at` goes from null to set |
+| `pace_refresh_derived_on_config()` | trigger function | On `pace_status_map` / `pace_business_holidays` changes |
 
 ### Views (Also Prefixed)
 
