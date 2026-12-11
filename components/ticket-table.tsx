@@ -71,7 +71,7 @@ export function TicketTable({ tickets, title, variant, statusLabel = "STS" }: Ti
               <TableCell className="tabular-nums text-muted-foreground">{ticket.firstQA}</TableCell>
               <TableCell className="tabular-nums text-muted-foreground">{ticket.latestQA}</TableCell>
               <TableCell>
-                <Badge className={cn("text-[10px] px-1.5 py-0.5", getStatusColor(ticket.status))}>
+                <Badge className={cn("text-[13px] px-1.5 py-0.5", getStatusColor(ticket.status))}>
                   {ticket.status}
                 </Badge>
               </TableCell>

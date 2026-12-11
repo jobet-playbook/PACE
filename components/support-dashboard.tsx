@@ -40,12 +40,8 @@ import {
   Hourglass,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { PageHeader, Kpi, Strong, Empty } from "@/components/pace/ui"
 
-const timeWindows = [
-  { value: "7", label: "Last 7 Days" },
-  { value: "14", label: "Last 14 Days" },
-  { value: "30", label: "Last 30 Days" },
-]
 
 const priorityColors: Record<SupportPriority, string> = {
   Critical: "bg-destructive text-destructive-foreground",
@@ -77,10 +73,10 @@ function StatusIcon({ status }: { status: SupportStatus }) {
 interface SupportDashboardProps {
   liveData?: SupportMetricsData | null
   loading?: boolean
+  error?: string | null
 }
 
-export function SupportDashboard({ liveData, loading }: SupportDashboardProps = {}) {
-  const [timeWindow, setTimeWindow] = useState("7")
+export function SupportDashboard({ liveData, loading, error }: SupportDashboardProps = {}) {
   const [filterAssignee, setFilterAssignee] = useState("all")
   const [filterStatus, setFilterStatus] = useState("all")
   const [filterPriority, setFilterPriority] = useState("all")
@@ -123,9 +119,9 @@ export function SupportDashboard({ liveData, loading }: SupportDashboardProps = 
       const over24Count = liveData.issues.filter(i => i.exceeds24Hours).length
       const openCount = liveData.issues.filter(i => i.status !== 'Resolved').length
       return {
-        totalWeightedPace: liveData.overall.total_pace_points ?? liveData.total_tickets_resolved,
-        issuesSolved: liveData.total_tickets_resolved,
-        avgResolutionHours: liveData.overall.avg_cycle_time,
+        totalWeightedPace: liveData.overall.total_pace_points ?? liveData.total_tickets_resolved ?? 0,
+        issuesSolved: liveData.total_tickets_resolved ?? 0,
+        avgResolutionHours: liveData.overall.avg_cycle_time ?? 0,
         over24HourCount: over24Count,
         openIssues: openCount,
       }
@@ -137,7 +133,9 @@ export function SupportDashboard({ liveData, loading }: SupportDashboardProps = 
       over24HourCount: 0,
       openIssues: 0,
     }
-  }, [liveData, timeWindow])
+  }, [liveData])
+
+  const windowDays = liveData?.window_days ?? 7
 
   const allAssignees = useMemo(() => {
     return Array.from(new Set(issuesData.map((i) => i.assignee))).sort()
@@ -154,7 +152,7 @@ export function SupportDashboard({ liveData, loading }: SupportDashboardProps = 
       }
       return true
     })
-  }, [issuesData, filterAssignee, filterStatus, filterPriority, timeWindow, liveData])
+  }, [issuesData, filterAssignee, filterStatus, filterPriority, liveData])
 
   const unresolvedIssues = filteredIssues.filter((i) => i.status !== "Resolved")
   const over24HourIssues = filteredIssues.filter((i) => i.exceeds24Hours)
@@ -169,110 +167,100 @@ export function SupportDashboard({ liveData, loading }: SupportDashboardProps = 
 
   return (
     <TooltipProvider>
-      <div className="flex flex-col gap-4">
-        {/* Header with Tooltip */}
-        <div className="flex items-center justify-between flex-wrap gap-2">
-          <div className="flex items-center gap-2">
-            <div className="flex size-7 items-center justify-center rounded-md bg-chart-5 text-card">
-              <Headphones className="size-3.5" />
-            </div>
-            <h2 className="text-sm font-bold text-foreground">Support Pace Dashboard</h2>
+      <div className="flex flex-col gap-5">
+        <PageHeader
+          title="Support"
+          right={
             <Tooltip>
               <TooltipTrigger asChild>
-                <button className="flex items-center justify-center rounded-full bg-muted p-1 hover:bg-muted/80">
-                  <HelpCircle className="size-3.5 text-muted-foreground" />
+                <button className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-[13px] text-muted-foreground hover:text-foreground">
+                  <HelpCircle className="size-4" />
+                  How pace is counted
                 </button>
               </TooltipTrigger>
-              <TooltipContent side="right" className="max-w-xs p-3 text-xs">
-                <p className="font-semibold mb-1.5">How Support Pace is Calculated:</p>
+              <TooltipContent side="left" className="max-w-xs p-3 text-xs">
+                <p className="font-semibold mb-1.5">How Support pace is counted</p>
                 <ul className="space-y-1 text-muted-foreground">
                   <li className="flex items-start gap-1.5">
                     <CheckCircle className="size-3 mt-0.5 text-chart-2 shrink-0" />
-                    <span><strong>Weighted Issues:</strong> Each issue has a 1-10 weight based on complexity and impact</span>
+                    <span><strong>Weighted issues:</strong> each issue has a 1-10 weight based on complexity and impact</span>
                   </li>
                   <li className="flex items-start gap-1.5">
                     <CheckCircle className="size-3 mt-0.5 text-chart-2 shrink-0" />
-                    <span><strong>Pace = Sum of Weights:</strong> Total weighted score of fully resolved issues</span>
+                    <span><strong>Pace = sum of weights</strong> of fully resolved issues</span>
                   </li>
                   <li className="flex items-start gap-1.5">
                     <AlertTriangle className="size-3 mt-0.5 text-destructive shrink-0" />
-                    <span><strong>24h Threshold:</strong> Issues exceeding 24 hours to resolve are flagged</span>
+                    <span><strong>24h threshold:</strong> issues that took longer than 24 hours to resolve are flagged</span>
                   </li>
                 </ul>
-                <p className="mt-2 text-muted-foreground">Higher weight = more complex issue. Track resolution time to maintain SLA compliance.</p>
               </TooltipContent>
             </Tooltip>
-          </div>
-          <Select value={timeWindow} onValueChange={setTimeWindow}>
-            <SelectTrigger className="h-7 w-[140px] text-[11px]">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {timeWindows.map((tw) => (
-                <SelectItem key={tw.value} value={tw.value}>
-                  {tw.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+          }
+        >
+          {!liveData ? (
+            <>Support tickets come from Front, and that connection did not answer.</>
+          ) : paceSummary.issuesSolved === 0 ? (
+            <>No support tickets were resolved in the last {windowDays} days.</>
+          ) : (
+            <>
+              The team resolved <Strong>{paceSummary.issuesSolved} tickets</Strong> in the last {windowDays} days, worth{" "}
+              <Strong>{paceSummary.totalWeightedPace} pace points</Strong>.{" "}
+              {paceSummary.over24HourCount > 0
+                ? `${paceSummary.over24HourCount} took longer than 24 hours.`
+                : "None took longer than 24 hours."}
+            </>
+          )}
+        </PageHeader>
 
-        {/* Pace Summary Cards */}
-        <div className="grid grid-cols-5 gap-2">
-          <Card className="py-2 px-2.5 gap-0 text-center">
-            <p className="text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">Weighted Pace</p>
-            <p className="text-lg font-bold text-foreground tabular-nums">{paceSummary.totalWeightedPace}</p>
-          </Card>
-          <Card className="py-2 px-2.5 gap-0 text-center">
-            <p className="text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">Issues Solved</p>
-            <p className="text-lg font-bold text-chart-2 tabular-nums">{paceSummary.issuesSolved}</p>
-          </Card>
-          <Card className="py-2 px-2.5 gap-0 text-center">
-            <p className="text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">Avg Resolution</p>
-            <p className="text-lg font-bold text-foreground tabular-nums">{paceSummary.avgResolutionHours}h</p>
-          </Card>
-          <Card className="py-2 px-2.5 gap-0 text-center">
-            <p className="text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">Over 24h</p>
-            <p className={cn("text-lg font-bold tabular-nums", paceSummary.over24HourCount > 0 ? "text-destructive" : "text-chart-2")}>
-              {paceSummary.over24HourCount}
-            </p>
-          </Card>
-          <Card className="py-2 px-2.5 gap-0 text-center">
-            <p className="text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">Open Issues</p>
-            <p className={cn("text-lg font-bold tabular-nums", paceSummary.openIssues > 3 ? "text-chart-5" : "text-foreground")}>
-              {paceSummary.openIssues}
-            </p>
-          </Card>
+        {!liveData ? (
+          <Empty title="Support data is not connected">
+            {error ? <>The support route said: <i>{error}</i>. </> : null}
+            Once Front answers, resolved tickets, weighted pace and response times show here.
+          </Empty>
+        ) : (
+        <>
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+          <Kpi label="Weighted pace" value={paceSummary.totalWeightedPace} unit="pts" foot={`last ${windowDays} days`} />
+          <Kpi label="Tickets resolved" value={paceSummary.issuesSolved} foot={`last ${windowDays} days`} />
+          <Kpi label="Average time to resolve" value={paceSummary.issuesSolved ? paceSummary.avgResolutionHours : "–"} unit={paceSummary.issuesSolved ? "h" : undefined} foot="per resolved ticket" />
+          <Kpi
+            label="Took over 24 hours"
+            value={paceSummary.over24HourCount}
+            tone={paceSummary.over24HourCount > 0 ? "bad" : undefined}
+            foot="see the Over 24h tab"
+          />
+          <Kpi label="Still open" value={paceSummary.openIssues} tone={paceSummary.openIssues > 3 ? "warn" : undefined} foot="not yet resolved" />
         </div>
 
         {/* Subtabs */}
         <Tabs defaultValue="team" className="gap-3">
           <TabsList className="h-8">
-            <TabsTrigger value="team" className="gap-1 px-3 text-[11px]">
+            <TabsTrigger value="team" className="gap-1 px-3 text-[13px]">
               <Users className="size-3" />
               <span>Team Performance</span>
             </TabsTrigger>
-            <TabsTrigger value="issues" className="gap-1 px-3 text-[11px]">
+            <TabsTrigger value="issues" className="gap-1 px-3 text-[13px]">
               <Headphones className="size-3" />
               <span>All Issues</span>
-              <span className="ml-0.5 flex size-4 items-center justify-center rounded-full bg-muted text-muted-foreground text-[8px] font-bold">
+              <span className="ml-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 bg-muted text-muted-foreground text-[11px] font-semibold tabular-nums">
                 {filteredIssues.length}
               </span>
             </TabsTrigger>
-            <TabsTrigger value="unresolved" className="gap-1 px-3 text-[11px]">
+            <TabsTrigger value="unresolved" className="gap-1 px-3 text-[13px]">
               <XCircle className="size-3" />
               <span>Unresolved</span>
               {unresolvedIssues.length > 0 && (
-                <span className="ml-0.5 flex size-4 items-center justify-center rounded-full bg-destructive text-destructive-foreground text-[8px] font-bold">
+                <span className="ml-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 bg-destructive text-destructive-foreground text-[11px] font-semibold tabular-nums">
                   {unresolvedIssues.length}
                 </span>
               )}
             </TabsTrigger>
-            <TabsTrigger value="over24h" className="gap-1 px-3 text-[11px]">
+            <TabsTrigger value="over24h" className="gap-1 px-3 text-[13px]">
               <Clock className="size-3" />
               <span>Over 24h</span>
               {over24HourIssues.length > 0 && (
-                <span className="ml-0.5 flex size-4 items-center justify-center rounded-full bg-chart-5 text-card text-[8px] font-bold">
+                <span className="ml-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 bg-chart-5 text-card text-[11px] font-semibold tabular-nums">
                   {over24HourIssues.length}
                 </span>
               )}
@@ -281,21 +269,26 @@ export function SupportDashboard({ liveData, loading }: SupportDashboardProps = 
 
           {/* Team Performance Tab */}
           <TabsContent value="team">
-            <Card className="py-2.5 px-3 gap-0">
+            <Card className="px-5 py-4 gap-0">
               <div className="flex items-center gap-1.5 mb-2">
                 <Trophy className="size-3 text-primary" />
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                <p className="text-[13px] font-semibold text-muted-foreground">
                   Support Team Leaderboard
                 </p>
               </div>
+              {memberStats.length === 0 ? (
+                <Empty title="Nobody resolved a ticket yet" compact>
+                  The leaderboard fills in as tickets are resolved in Front.
+                </Empty>
+              ) : (
               <Table>
                 <TableHeader>
                   <TableRow className="hover:bg-transparent">
-                    <TableHead className="text-[9px] h-7 font-semibold">Team Member</TableHead>
-                    <TableHead className="text-[9px] h-7 font-semibold text-center">Issues Solved</TableHead>
-                    <TableHead className="text-[9px] h-7 font-semibold text-center">Weighted Pace</TableHead>
-                    <TableHead className="text-[9px] h-7 font-semibold text-center">Avg Resolution</TableHead>
-                    <TableHead className="text-[9px] h-7 font-semibold text-center">Over 24h</TableHead>
+                    <TableHead className="text-xs h-7 font-semibold">Team Member</TableHead>
+                    <TableHead className="text-xs h-7 font-semibold text-center">Issues Solved</TableHead>
+                    <TableHead className="text-xs h-7 font-semibold text-center">Weighted Pace</TableHead>
+                    <TableHead className="text-xs h-7 font-semibold text-center">Avg Resolution</TableHead>
+                    <TableHead className="text-xs h-7 font-semibold text-center">Over 24h</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -304,22 +297,22 @@ export function SupportDashboard({ liveData, loading }: SupportDashboardProps = 
                     .sort((a, b) => b.weightedPace - a.weightedPace)
                     .map((member, idx) => (
                       <TableRow key={member.name} className="hover:bg-muted/30">
-                        <TableCell className="text-[10px] py-1.5 font-medium">
+                        <TableCell className="text-[13px] py-1.5 font-medium">
                           <div className="flex items-center gap-1.5">
                             {idx === 0 && <Trophy className="size-3 text-chart-4" />}
                             {member.name}
                           </div>
                         </TableCell>
-                        <TableCell className="text-[10px] py-1.5 text-center tabular-nums font-semibold">
+                        <TableCell className="text-[13px] py-1.5 text-center tabular-nums font-semibold">
                           {member.issuesSolved}
                         </TableCell>
-                        <TableCell className="text-[10px] py-1.5 text-center tabular-nums font-bold text-primary">
+                        <TableCell className="text-[13px] py-1.5 text-center tabular-nums font-bold text-primary">
                           {member.weightedPace}
                         </TableCell>
-                        <TableCell className="text-[10px] py-1.5 text-center tabular-nums">
+                        <TableCell className="text-[13px] py-1.5 text-center tabular-nums">
                           {member.avgResolutionHours > 0 ? `${member.avgResolutionHours}h` : "-"}
                         </TableCell>
-                        <TableCell className="text-[10px] py-1.5 text-center tabular-nums">
+                        <TableCell className="text-[13px] py-1.5 text-center tabular-nums">
                           <span className={cn("font-semibold", member.over24HourCount > 0 ? "text-destructive" : "text-chart-2")}>
                             {member.over24HourCount}
                           </span>
@@ -328,6 +321,7 @@ export function SupportDashboard({ liveData, loading }: SupportDashboardProps = 
                     ))}
                 </TableBody>
               </Table>
+              )}
             </Card>
           </TabsContent>
 
@@ -376,6 +370,8 @@ export function SupportDashboard({ liveData, loading }: SupportDashboardProps = 
             />
           </TabsContent>
         </Tabs>
+        </>
+        )}
       </div>
     </TooltipProvider>
   )
@@ -405,14 +401,14 @@ function IssuesTable({
   allAssignees,
 }: IssuesTableProps) {
   return (
-    <Card className="py-2.5 px-3 gap-0">
+    <Card className="px-5 py-4 gap-0">
       <div className="flex items-center justify-between mb-2 flex-wrap gap-2">
-        <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+        <p className="text-[13px] font-semibold text-muted-foreground">
           {title} ({issues.length})
         </p>
         <div className="flex items-center gap-2">
           <Select value={filterAssignee} onValueChange={setFilterAssignee}>
-            <SelectTrigger className="h-6 w-[130px] text-[10px]">
+            <SelectTrigger className="h-6 w-[130px] text-[13px]">
               <SelectValue placeholder="Assignee" />
             </SelectTrigger>
             <SelectContent>
@@ -423,7 +419,7 @@ function IssuesTable({
             </SelectContent>
           </Select>
           <Select value={filterStatus} onValueChange={setFilterStatus}>
-            <SelectTrigger className="h-6 w-[120px] text-[10px]">
+            <SelectTrigger className="h-6 w-[120px] text-[13px]">
               <SelectValue placeholder="Status" />
             </SelectTrigger>
             <SelectContent>
@@ -435,7 +431,7 @@ function IssuesTable({
             </SelectContent>
           </Select>
           <Select value={filterPriority} onValueChange={setFilterPriority}>
-            <SelectTrigger className="h-6 w-[100px] text-[10px]">
+            <SelectTrigger className="h-6 w-[100px] text-[13px]">
               <SelectValue placeholder="Priority" />
             </SelectTrigger>
             <SelectContent>
@@ -452,42 +448,42 @@ function IssuesTable({
         <Table>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
-              <TableHead className="text-[9px] h-7 font-semibold">ID</TableHead>
-              <TableHead className="text-[9px] h-7 font-semibold">Client</TableHead>
-              <TableHead className="text-[9px] h-7 font-semibold">Summary</TableHead>
-              <TableHead className="text-[9px] h-7 font-semibold text-center">Priority</TableHead>
-              <TableHead className="text-[9px] h-7 font-semibold text-center">Weight</TableHead>
-              <TableHead className="text-[9px] h-7 font-semibold text-center">Status</TableHead>
-              <TableHead className="text-[9px] h-7 font-semibold">Assignee</TableHead>
-              <TableHead className="text-[9px] h-7 font-semibold">Opened</TableHead>
-              <TableHead className="text-[9px] h-7 font-semibold text-center">Hours</TableHead>
+              <TableHead className="text-xs h-7 font-semibold">ID</TableHead>
+              <TableHead className="text-xs h-7 font-semibold">Client</TableHead>
+              <TableHead className="text-xs h-7 font-semibold">Summary</TableHead>
+              <TableHead className="text-xs h-7 font-semibold text-center">Priority</TableHead>
+              <TableHead className="text-xs h-7 font-semibold text-center">Weight</TableHead>
+              <TableHead className="text-xs h-7 font-semibold text-center">Status</TableHead>
+              <TableHead className="text-xs h-7 font-semibold">Assignee</TableHead>
+              <TableHead className="text-xs h-7 font-semibold">Opened</TableHead>
+              <TableHead className="text-xs h-7 font-semibold text-center">Hours</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {issues.map((issue, idx) => (
               <TableRow key={idx} className={cn("hover:bg-muted/30", issue.exceeds24Hours && "bg-destructive/5")}>
-                <TableCell className="text-[10px] py-1.5 font-medium text-primary">{issue.id}</TableCell>
-                <TableCell className="text-[10px] py-1.5 font-medium">{issue.clientName}</TableCell>
-                <TableCell className="text-[10px] py-1.5 max-w-[200px] truncate" title={issue.summary}>
+                <TableCell className="text-[13px] py-1.5 font-medium text-primary">{issue.id}</TableCell>
+                <TableCell className="text-[13px] py-1.5 font-medium">{issue.clientName}</TableCell>
+                <TableCell className="text-[13px] py-1.5 max-w-[200px] truncate" title={issue.summary}>
                   {issue.summary}
                 </TableCell>
-                <TableCell className="text-[10px] py-1.5 text-center">
-                  <Badge className={cn("text-[8px] px-1.5 py-0", priorityColors[issue.priority])}>
+                <TableCell className="text-[13px] py-1.5 text-center">
+                  <Badge className={cn("text-[13px] px-1.5 py-0", priorityColors[issue.priority])}>
                     {issue.priority}
                   </Badge>
                 </TableCell>
-                <TableCell className="text-[10px] py-1.5 text-center font-bold tabular-nums">{issue.weight}</TableCell>
-                <TableCell className="text-[10px] py-1.5 text-center">
+                <TableCell className="text-[13px] py-1.5 text-center font-bold tabular-nums">{issue.weight}</TableCell>
+                <TableCell className="text-[13px] py-1.5 text-center">
                   <div className="flex items-center justify-center gap-1">
                     <StatusIcon status={issue.status} />
-                    <Badge variant="outline" className={cn("text-[8px] px-1.5 py-0", statusColors[issue.status])}>
+                    <Badge variant="outline" className={cn("text-[13px] px-1.5 py-0", statusColors[issue.status])}>
                       {issue.status}
                     </Badge>
                   </div>
                 </TableCell>
-                <TableCell className="text-[10px] py-1.5">{issue.assignee}</TableCell>
-                <TableCell className="text-[10px] py-1.5 tabular-nums text-muted-foreground">{issue.dateOpened}</TableCell>
-                <TableCell className="text-[10px] py-1.5 text-center tabular-nums">
+                <TableCell className="text-[13px] py-1.5">{issue.assignee}</TableCell>
+                <TableCell className="text-[13px] py-1.5 tabular-nums text-muted-foreground">{issue.dateOpened}</TableCell>
+                <TableCell className="text-[13px] py-1.5 text-center tabular-nums">
                   {issue.hoursToResolve !== null ? (
                     <span className={cn("font-semibold", issue.exceeds24Hours ? "text-destructive" : "text-foreground")}>
                       {issue.hoursToResolve}h
@@ -501,7 +497,7 @@ function IssuesTable({
             ))}
             {issues.length === 0 && (
               <TableRow>
-                <TableCell colSpan={9} className="text-center text-[10px] py-4 text-muted-foreground">
+                <TableCell colSpan={9} className="text-center text-[13px] py-4 text-muted-foreground">
                   No issues matching current filters
                 </TableCell>
               </TableRow>

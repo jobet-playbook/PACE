@@ -15,7 +15,7 @@ export function PaceHeader({ current, now }: { current: TabId; now: Date }) {
   const time = now.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" })
   return (
     <header className="border-b border-border bg-card">
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 px-8 pt-3.5">
+      <div className="mx-auto flex max-w-[1680px] flex-wrap items-center gap-x-5 gap-y-2 px-5 pt-3.5 sm:px-8">
         <span className="flex items-center gap-2.5 text-lg font-bold">
           <span className="size-3.5 rounded bg-brand" aria-hidden />
           PACE Dashboard

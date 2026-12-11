@@ -16,7 +16,7 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)
 
 async function TabBody({ tab, sp, now }: { tab: TabId; sp: SP; now: Date }) {
   if (tab === "qa") return <QaTab searchParams={sp} now={now} />
-  let testingMembers: TripsMemberPace[] = []
+  let testingMembers: TripsMemberPace[] | undefined
   if (tab === "trips") {
     try {
       testingMembers = await getTripsTesters(now)
@@ -42,7 +42,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   return (
     <div className="min-h-screen bg-background text-foreground">
       <PaceHeader current={tab} now={now} />
-      <main className="mx-auto max-w-[1240px] px-8 py-[26px]">
+      <main className="mx-auto max-w-[1680px] px-5 py-[26px] sm:px-8">
         <Suspense key={bodyKey} fallback={<TabSkeleton />}>
           <TabBody tab={tab} sp={sp} now={now} />
         </Suspense>

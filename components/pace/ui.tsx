@@ -118,6 +118,76 @@ export function Empty({ title, children, compact }: { title: string; children?: 
   )
 }
 
+/** A tab's title, its one-line answer, and its controls on the right. */
+export function PageHeader({
+  title,
+  tag,
+  children,
+  right,
+}: {
+  title: string
+  tag?: ReactNode
+  children?: ReactNode
+  right?: ReactNode
+}) {
+  return (
+    <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="min-w-0 max-w-3xl">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h1 className="m-0 text-[22px] font-semibold tracking-[-0.02em]">{title}</h1>
+          {tag}
+        </div>
+        {children ? <p className="mt-1 text-sm leading-normal text-muted-foreground">{children}</p> : null}
+      </div>
+      {right ? <div className="flex flex-wrap items-center gap-2">{right}</div> : null}
+    </div>
+  )
+}
+
+/** A headline figure: label, big value, and a line of context under it. */
+export function Kpi({
+  label,
+  value,
+  unit,
+  foot,
+  tone,
+}: {
+  label: string
+  value: ReactNode
+  unit?: string
+  foot?: ReactNode
+  tone?: "good" | "bad" | "warn" | "muted"
+}) {
+  return (
+    <div className="rounded-xl border border-border bg-card px-5 py-4">
+      <div className="truncate text-[13px] text-muted-foreground">{label}</div>
+      <div className={cn("mt-2 text-[28px] font-semibold leading-none tracking-[-0.02em] tabular-nums", tone && toneClass[tone])}>
+        {value}
+        {unit ? <span className="ml-1 text-sm font-normal text-muted-foreground">{unit}</span> : null}
+      </div>
+      {foot ? <div className="mt-2 text-[13px] text-muted-foreground">{foot}</div> : null}
+    </div>
+  )
+}
+
+/** Marks figures that are placeholders, not read from a real source. */
+export function SampleTag({ title = "Static numbers, not read from a real source yet" }: { title?: string }) {
+  return (
+    <span className="rounded-full bg-sunken px-2 py-0.5 text-[13px] font-medium text-muted-foreground" title={title}>
+      sample data
+    </span>
+  )
+}
+
+/** A note across the top of a tab: what is real and what is not. */
+export function Notice({ children }: { children: ReactNode }) {
+  return (
+    <div className="rounded-lg border border-border bg-brand-wash px-4 py-3 text-[13px] leading-normal text-foreground">
+      {children}
+    </div>
+  )
+}
+
 export function Legend({ items }: { items: { label: string; swatch: string; line?: boolean }[] }) {
   return (
     <>

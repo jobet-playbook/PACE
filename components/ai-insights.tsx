@@ -76,7 +76,7 @@ export function AIInsights({ insights, filterMember }: AIInsightsProps) {
         <div className="flex items-center gap-2">
           <Sparkles className="size-3.5 text-card" />
           <h3 className="text-xs font-semibold text-card">AI-Powered Insights</h3>
-          <Badge variant="outline" className="ml-auto text-[9px] border-card/30 text-card">
+          <Badge variant="outline" className="ml-auto text-xs border-card/30 text-card">
             {filtered.length} insights
           </Badge>
         </div>
@@ -93,7 +93,7 @@ export function AIInsights({ insights, filterMember }: AIInsightsProps) {
               filterCause === cause ? causeColors[cause] : "border-border bg-card hover:bg-muted/50"
             )}
           >
-            <span className="text-[8px] font-semibold uppercase tracking-wider block truncate">
+            <span className="text-[13px] font-semibold block truncate">
               {cause}
             </span>
             <span className={cn(
@@ -109,9 +109,9 @@ export function AIInsights({ insights, filterMember }: AIInsightsProps) {
       {/* Filters */}
       <div className="flex flex-wrap items-center gap-2 rounded-lg bg-muted/50 border border-border px-3 py-2">
         <Filter className="size-3 text-muted-foreground" />
-        <span className="text-[9px] font-semibold text-muted-foreground uppercase tracking-wide">Filters</span>
+        <span className="text-xs font-semibold text-muted-foreground">Filters</span>
         <Select value={filterSeverity} onValueChange={setFilterSeverity}>
-          <SelectTrigger className="h-6 w-[100px] text-[10px]">
+          <SelectTrigger className="h-6 w-[100px] text-[13px]">
             <SelectValue placeholder="Severity" />
           </SelectTrigger>
           <SelectContent>
@@ -123,7 +123,7 @@ export function AIInsights({ insights, filterMember }: AIInsightsProps) {
         </Select>
         {(filterCause !== "all" || filterSeverity !== "all") && (
           <button
-            className="text-[10px] text-primary hover:text-primary/80 font-medium underline underline-offset-2"
+            className="text-[13px] text-primary hover:text-primary/80 font-medium underline underline-offset-2"
             onClick={() => { setFilterCause("all"); setFilterSeverity("all") }}
           >
             Clear
@@ -154,29 +154,29 @@ export function AIInsights({ insights, filterMember }: AIInsightsProps) {
                   {/* Content */}
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap mb-1">
-                      <span className="text-[11px] font-semibold text-foreground">{insight.person}</span>
-                      <Badge className={cn("text-[8px] px-1.5 py-0 border", causeColors[insight.category])}>
+                      <span className="text-[13px] font-semibold text-foreground">{insight.person}</span>
+                      <Badge className={cn("text-[13px] px-1.5 py-0 border", causeColors[insight.category])}>
                         {insight.category}
                       </Badge>
-                      <span className="text-[9px] text-muted-foreground ml-auto">{insight.detectedDate}</span>
+                      <span className="text-xs text-muted-foreground ml-auto">{insight.detectedDate}</span>
                     </div>
 
-                    <p className="text-[11px] text-foreground leading-relaxed mb-1.5">
+                    <p className="text-[13px] text-foreground leading-relaxed mb-1.5">
                       {insight.insight}
                     </p>
 
                     <div className="flex items-start gap-1 bg-muted/50 rounded px-2 py-1.5">
                       <Sparkles className="size-3 text-chart-2 shrink-0 mt-0.5" />
-                      <p className="text-[10px] text-muted-foreground leading-relaxed">
+                      <p className="text-[13px] text-muted-foreground leading-relaxed">
                         <span className="font-semibold text-foreground">Recommendation:</span> {insight.recommendation}
                       </p>
                     </div>
 
                     {insight.relatedTickets.length > 0 && (
                       <div className="flex items-center gap-1 mt-1.5 flex-wrap">
-                        <span className="text-[9px] text-muted-foreground">Related:</span>
+                        <span className="text-xs text-muted-foreground">Related:</span>
                         {insight.relatedTickets.map(t => (
-                          <Badge key={t} variant="outline" className="text-[8px] px-1 py-0 text-primary">
+                          <Badge key={t} variant="outline" className="text-[13px] px-1 py-0 text-primary">
                             {t}
                           </Badge>
                         ))}

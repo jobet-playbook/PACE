@@ -29,7 +29,7 @@ const STATUS_LEFT_BORDER: Record<string, string> = {
 function StatCard({ label, value, trend }: { label: string; value: React.ReactNode; trend?: React.ReactNode }) {
   return (
     <div className="bg-white rounded-lg border border-slate-200 p-5 flex-1 min-w-0">
-      <div className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">{label}</div>
+      <div className="text-xs font-semibold text-slate-500 mb-2">{label}</div>
       <div className="text-4xl font-extrabold text-slate-900">{value}</div>
       {trend}
     </div>
@@ -49,10 +49,10 @@ function OwnersTable({ owners }: { owners: CROwner[] }) {
       <table className="w-full text-sm text-left">
         <thead>
           <tr className="border-b border-slate-200">
-            <th className="px-5 py-4 text-xs font-semibold text-slate-500 uppercase tracking-wide">Owner</th>
-            <th className="px-5 py-4 text-xs font-semibold text-slate-500 uppercase tracking-wide text-center">Total Tickets</th>
-            <th className="px-5 py-4 text-xs font-semibold text-slate-500 uppercase tracking-wide">Tickets</th>
-            <th className="px-5 py-4 text-xs font-semibold text-slate-500 uppercase tracking-wide text-center">Weighted SP</th>
+            <th className="px-5 py-4 text-xs font-semibold text-slate-500">Owner</th>
+            <th className="px-5 py-4 text-xs font-semibold text-slate-500 text-center">Total Tickets</th>
+            <th className="px-5 py-4 text-xs font-semibold text-slate-500">Tickets</th>
+            <th className="px-5 py-4 text-xs font-semibold text-slate-500 text-center">Weighted SP</th>
           </tr>
         </thead>
         <tbody>
@@ -90,10 +90,10 @@ function ExclusionsTable({ exclusions }: { exclusions: CRPushbackTicket[] }) {
       <table className="w-full text-sm text-left">
         <thead>
           <tr className="bg-red-50 border-b border-red-200">
-            <th className="px-5 py-4 text-xs font-semibold text-red-800 uppercase tracking-wide">Ticket</th>
-            <th className="px-5 py-4 text-xs font-semibold text-red-800 uppercase tracking-wide">Owner</th>
-            <th className="px-5 py-4 text-xs font-semibold text-red-800 uppercase tracking-wide">Status</th>
-            <th className="px-5 py-4 text-xs font-semibold text-red-800 uppercase tracking-wide text-center">Entries</th>
+            <th className="px-5 py-4 text-xs font-semibold text-red-800">Ticket</th>
+            <th className="px-5 py-4 text-xs font-semibold text-red-800">Owner</th>
+            <th className="px-5 py-4 text-xs font-semibold text-red-800">Status</th>
+            <th className="px-5 py-4 text-xs font-semibold text-red-800 text-center">Entries</th>
           </tr>
         </thead>
         <tbody>
@@ -166,7 +166,7 @@ export function CodeReviewReport() {
           <h2 className="text-2xl font-extrabold text-slate-900">Code Review Pace Report</h2>
           <p className="text-sm text-slate-500 mt-1">Reporting Window: Last 7 Days ({report_date})</p>
         </div>
-        <span className={`text-xs font-bold uppercase tracking-wide px-3 py-1.5 rounded-md border ${s.bg} ${s.text} ${s.border}`}>
+        <span className={`text-xs font-bold px-3 py-1.5 rounded-md border ${s.bg} ${s.text} ${s.border}`}>
           STATUS: {status}
         </span>
       </div>
@@ -208,7 +208,7 @@ export function CodeReviewReport() {
         ].map(({ label, val, color }) => (
           <div key={label} className={`rounded-lg border p-4 text-center ${color}`}>
             <div className="text-3xl font-extrabold">{val}</div>
-            <div className="text-xs font-semibold uppercase tracking-wide mt-1">{label}</div>
+            <div className="text-xs font-semibold mt-1">{label}</div>
           </div>
         ))}
       </div>

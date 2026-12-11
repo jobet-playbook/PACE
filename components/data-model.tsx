@@ -197,22 +197,22 @@ export function DataModel() {
           <Database className="size-4 text-card" />
           <h2 className="text-sm font-semibold text-card">Data Model Reference</h2>
         </div>
-        <p className="text-[11px] text-card/80 mt-1">
+        <p className="text-[13px] text-card/80 mt-1">
           Documentation for developers to understand and map data correctly
         </p>
       </div>
 
       <Tabs defaultValue="interfaces" className="gap-3">
         <TabsList className="h-8 bg-muted/50">
-          <TabsTrigger value="interfaces" className="gap-1 px-3 text-[11px]">
+          <TabsTrigger value="interfaces" className="gap-1 px-3 text-[13px]">
             <Code className="size-3" />
             <span>Interfaces</span>
           </TabsTrigger>
-          <TabsTrigger value="exports" className="gap-1 px-3 text-[11px]">
+          <TabsTrigger value="exports" className="gap-1 px-3 text-[13px]">
             <FileJson className="size-3" />
             <span>Data Exports</span>
           </TabsTrigger>
-          <TabsTrigger value="relationships" className="gap-1 px-3 text-[11px]">
+          <TabsTrigger value="relationships" className="gap-1 px-3 text-[13px]">
             <Layers className="size-3" />
             <span>Relationships</span>
           </TabsTrigger>
@@ -233,7 +233,7 @@ export function DataModel() {
                 {/* Header */}
                 <div className="flex items-center gap-2 px-3 py-2 bg-muted/30 border-b border-border">
                   <Table className="size-3.5 text-primary" />
-                  <span className="text-[11px] font-mono font-semibold text-foreground">{iface.name}</span>
+                  <span className="text-[13px] font-mono font-semibold text-foreground">{iface.name}</span>
                   <ChevronRight className={cn(
                     "size-3 text-muted-foreground ml-auto transition-transform",
                     selectedInterface === iface.name && "rotate-90"
@@ -242,10 +242,10 @@ export function DataModel() {
 
                 {/* Description */}
                 <div className="px-3 py-2 border-b border-border/50">
-                  <p className="text-[10px] text-muted-foreground">{iface.description}</p>
+                  <p className="text-[13px] text-muted-foreground">{iface.description}</p>
                   <div className="flex flex-wrap gap-1 mt-1.5">
                     {iface.usedIn.map(u => (
-                      <Badge key={u} variant="outline" className="text-[8px] px-1 py-0 font-mono">
+                      <Badge key={u} variant="outline" className="text-[13px] px-1 py-0 font-mono">
                         {u}
                       </Badge>
                     ))}
@@ -258,20 +258,20 @@ export function DataModel() {
                     <table className="w-full">
                       <thead>
                         <tr className="bg-muted/15 border-b border-border">
-                          <th className="px-3 py-1.5 text-left text-[9px] font-semibold text-muted-foreground uppercase">Field</th>
-                          <th className="px-2 py-1.5 text-left text-[9px] font-semibold text-muted-foreground uppercase">Type</th>
-                          <th className="px-3 py-1.5 text-left text-[9px] font-semibold text-muted-foreground uppercase">Description</th>
+                          <th className="px-3 py-1.5 text-left text-xs font-semibold text-muted-foreground">Field</th>
+                          <th className="px-2 py-1.5 text-left text-xs font-semibold text-muted-foreground">Type</th>
+                          <th className="px-3 py-1.5 text-left text-xs font-semibold text-muted-foreground">Description</th>
                         </tr>
                       </thead>
                       <tbody>
                         {iface.fields.map((field, idx) => (
                           <tr key={field.name} className={cn(idx < iface.fields.length - 1 && "border-b border-border/50")}>
-                            <td className="px-3 py-1.5 text-[10px] font-mono font-medium text-foreground">
+                            <td className="px-3 py-1.5 text-[13px] font-mono font-medium text-foreground">
                               {field.name}
                               {field.required && <span className="text-destructive ml-0.5">*</span>}
                             </td>
-                            <td className="px-2 py-1.5 text-[9px] font-mono text-chart-3">{field.type}</td>
-                            <td className="px-3 py-1.5 text-[10px] text-muted-foreground">{field.description}</td>
+                            <td className="px-2 py-1.5 text-xs font-mono text-chart-3">{field.type}</td>
+                            <td className="px-3 py-1.5 text-[13px] text-muted-foreground">{field.description}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -287,25 +287,25 @@ export function DataModel() {
         <TabsContent value="exports">
           <Card className="py-0 px-0 gap-0 overflow-hidden">
             <div className="px-3 py-2 bg-muted/30 border-b border-border">
-              <span className="text-[11px] font-semibold text-foreground">Exported Data from lib/dashboard-data.ts</span>
+              <span className="text-[13px] font-semibold text-foreground">Exported Data from lib/dashboard-data.ts</span>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full">
                 <thead>
                   <tr className="bg-muted/15 border-b border-border">
-                    <th className="px-3 py-2 text-left text-[10px] font-semibold text-muted-foreground uppercase">Export Name</th>
-                    <th className="px-3 py-2 text-left text-[10px] font-semibold text-muted-foreground uppercase">Type</th>
-                    <th className="px-3 py-2 text-left text-[10px] font-semibold text-muted-foreground uppercase">Category</th>
+                    <th className="px-3 py-2 text-left text-[13px] font-semibold text-muted-foreground">Export Name</th>
+                    <th className="px-3 py-2 text-left text-[13px] font-semibold text-muted-foreground">Type</th>
+                    <th className="px-3 py-2 text-left text-[13px] font-semibold text-muted-foreground">Category</th>
                   </tr>
                 </thead>
                 <tbody>
                   {dataExports.map((exp, idx) => (
                     <tr key={exp.name} className={cn(idx < dataExports.length - 1 && "border-b border-border/50")}>
-                      <td className="px-3 py-2 text-[11px] font-mono font-medium text-primary">{exp.name}</td>
-                      <td className="px-3 py-2 text-[10px] font-mono text-chart-3">{exp.type}</td>
+                      <td className="px-3 py-2 text-[13px] font-mono font-medium text-primary">{exp.name}</td>
+                      <td className="px-3 py-2 text-[13px] font-mono text-chart-3">{exp.type}</td>
                       <td className="px-3 py-2">
                         <Badge variant="outline" className={cn(
-                          "text-[9px] px-1.5 py-0",
+                          "text-xs px-1.5 py-0",
                           exp.category === "QA" ? "border-primary text-primary" :
                           exp.category === "Documentation" ? "border-chart-2 text-chart-2" :
                           exp.category === "Code Review" ? "border-chart-3 text-chart-3" :
@@ -325,18 +325,18 @@ export function DataModel() {
         {/* Relationships Tab */}
         <TabsContent value="relationships">
           <div className="flex flex-col gap-3">
-            <Card className="py-3 px-4 gap-2">
-              <h3 className="text-[11px] font-semibold text-foreground">Data Flow</h3>
-              <div className="text-[10px] text-muted-foreground space-y-2">
+            <Card className="px-5 py-4 gap-2">
+              <h3 className="text-[13px] font-semibold text-foreground">Data Flow</h3>
+              <div className="text-[13px] text-muted-foreground space-y-2">
                 <p><span className="font-mono text-primary">page.tsx</span> imports from <span className="font-mono text-chart-3">lib/dashboard-data.ts</span> and passes to <span className="font-mono text-primary">PaceDashboardTab</span></p>
                 <p><span className="font-mono text-primary">PaceDashboardTab</span> renders <span className="font-mono text-chart-3">MetricCard</span>, <span className="font-mono text-chart-3">TicketTable</span>, <span className="font-mono text-chart-3">DailyPerformance</span>, <span className="font-mono text-chart-3">AIInsights</span>, <span className="font-mono text-chart-3">EscapedBugsTable</span></p>
                 <p><span className="font-mono text-primary">TripsSummary</span> uses <span className="font-mono text-chart-3">tripsTeams</span>, <span className="font-mono text-chart-3">devTeamMembers</span>, and <span className="font-mono text-chart-3">DEV_2025_MONTHLY_BASELINE</span></p>
               </div>
             </Card>
 
-            <Card className="py-3 px-4 gap-2">
-              <h3 className="text-[11px] font-semibold text-foreground">Key Relationships</h3>
-              <ul className="text-[10px] text-muted-foreground space-y-1.5">
+            <Card className="px-5 py-4 gap-2">
+              <h3 className="text-[13px] font-semibold text-foreground">Key Relationships</h3>
+              <ul className="text-[13px] text-muted-foreground space-y-1.5">
                 <li className="flex items-center gap-2">
                   <ChevronRight className="size-2.5 text-primary" />
                   <span><span className="font-mono text-foreground">Ticket.assignee</span> links to <span className="font-mono text-foreground">TeamMemberPerformance.name</span></span>
@@ -360,8 +360,8 @@ export function DataModel() {
               </ul>
             </Card>
 
-            <Card className="py-3 px-4 gap-2">
-              <h3 className="text-[11px] font-semibold text-foreground">TRIPS Acronym Mapping</h3>
+            <Card className="px-5 py-4 gap-2">
+              <h3 className="text-[13px] font-semibold text-foreground">TRIPS Acronym Mapping</h3>
               <div className="grid grid-cols-5 gap-2 mt-1">
                 {[
                   { letter: "T", name: "Testing/QA", data: "tripsTeams[0]" },
@@ -372,8 +372,8 @@ export function DataModel() {
                 ].map(t => (
                   <div key={t.letter} className="text-center">
                     <span className="text-lg font-bold text-primary">{t.letter}</span>
-                    <p className="text-[9px] text-foreground font-medium">{t.name}</p>
-                    <p className="text-[8px] font-mono text-muted-foreground">{t.data}</p>
+                    <p className="text-xs text-foreground font-medium">{t.name}</p>
+                    <p className="text-[13px] font-mono text-muted-foreground">{t.data}</p>
                   </div>
                 ))}
               </div>
