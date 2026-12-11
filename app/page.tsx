@@ -16,7 +16,7 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)
 
 async function TabBody({ tab, sp, now }: { tab: TabId; sp: SP; now: Date }) {
   if (tab === "qa") return <QaTab searchParams={sp} now={now} />
-  let testingMembers: TripsMemberPace[] = []
+  let testingMembers: TripsMemberPace[] | undefined
   if (tab === "trips") {
     try {
       testingMembers = await getTripsTesters(now)

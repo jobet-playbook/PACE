@@ -119,9 +119,9 @@ export function SupportDashboard({ liveData, loading, error }: SupportDashboardP
       const over24Count = liveData.issues.filter(i => i.exceeds24Hours).length
       const openCount = liveData.issues.filter(i => i.status !== 'Resolved').length
       return {
-        totalWeightedPace: liveData.overall.total_pace_points ?? liveData.total_tickets_resolved,
-        issuesSolved: liveData.total_tickets_resolved,
-        avgResolutionHours: liveData.overall.avg_cycle_time,
+        totalWeightedPace: liveData.overall.total_pace_points ?? liveData.total_tickets_resolved ?? 0,
+        issuesSolved: liveData.total_tickets_resolved ?? 0,
+        avgResolutionHours: liveData.overall.avg_cycle_time ?? 0,
         over24HourCount: over24Count,
         openIssues: openCount,
       }
@@ -223,7 +223,7 @@ export function SupportDashboard({ liveData, loading, error }: SupportDashboardP
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
           <Kpi label="Weighted pace" value={paceSummary.totalWeightedPace} unit="pts" foot={`last ${windowDays} days`} />
           <Kpi label="Tickets resolved" value={paceSummary.issuesSolved} foot={`last ${windowDays} days`} />
-          <Kpi label="Average time to resolve" value={paceSummary.avgResolutionHours} unit="h" foot="per resolved ticket" />
+          <Kpi label="Average time to resolve" value={paceSummary.issuesSolved ? paceSummary.avgResolutionHours : "–"} unit={paceSummary.issuesSolved ? "h" : undefined} foot="per resolved ticket" />
           <Kpi
             label="Took over 24 hours"
             value={paceSummary.over24HourCount}

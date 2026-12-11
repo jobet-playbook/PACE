@@ -20,7 +20,7 @@ import { Empty } from "@/components/pace/ui"
 
 export type LegacyTab = "trips" | "documentation" | "code-review" | "infrastructure" | "support" | "client-md" | "data-model"
 
-export function LegacyTabs({ tab, testingMembers }: { tab: LegacyTab; testingMembers: TripsMemberPace[] }) {
+export function LegacyTabs({ tab, testingMembers }: { tab: LegacyTab; testingMembers?: TripsMemberPace[] }) {
   const needsCr = tab === "trips" || tab === "code-review"
   const needsDoc = tab === "trips" || tab === "documentation"
   const needsSupport = tab === "trips" || tab === "support"
@@ -426,8 +426,8 @@ export function LegacyTabs({ tab, testingMembers }: { tab: LegacyTab; testingMem
   }, [needsSupport])
 
   // ── Derive TRIPS member data from live API responses ─────────────────────
-  const crMembers = useMemo<TripsMemberPace[]>(() => {
-    if (!crRaw?.owners) return []
+  const crMembers = useMemo<TripsMemberPace[] | undefined>(() => {
+    if (!crRaw?.owners) return undefined
     const w7Owners = crRaw.owners ?? []
     const priorOwners = crRaw.prior_w7_owners ?? []
     const w28Owners = crRaw.monthly_owners ?? []
@@ -460,8 +460,8 @@ export function LegacyTabs({ tab, testingMembers }: { tab: LegacyTab; testingMem
     })
   }, [crRaw])
 
-  const docMembers = useMemo<TripsMemberPace[]>(() => {
-    if (!docRaw?.owners) return []
+  const docMembers = useMemo<TripsMemberPace[] | undefined>(() => {
+    if (!docRaw?.owners) return undefined
     const w7Owners = docRaw.owners ?? []
     const priorOwners = docRaw.prior_w7_owners ?? []
     const w28Owners = docRaw.monthly_owners ?? []
@@ -494,8 +494,8 @@ export function LegacyTabs({ tab, testingMembers }: { tab: LegacyTab; testingMem
     })
   }, [docRaw])
 
-  const supportMembers = useMemo<TripsMemberPace[]>(() => {
-    if (!supportData?.by_agent) return []
+  const supportMembers = useMemo<TripsMemberPace[] | undefined>(() => {
+    if (!supportData?.by_agent) return undefined
     return supportData.by_agent.map((a: any) => {
       const pace = a.total_pace_points ?? a.tickets_resolved ?? 0
       const tickets = a.tickets_resolved ?? 0

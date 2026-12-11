@@ -71,7 +71,7 @@ export function TripsSummary({ testingMembers, crMembers, docMembers, supportMem
 
   const teams = tripsTeams.map((team) => {
     const liveMembers = liveOverrides[team.key]
-    return liveMembers && liveMembers.length > 0 ? { ...team, members: liveMembers } : team
+    return liveMembers ? { ...team, members: liveMembers } : team
   })
 
   const letterTotals = teams.map((team) => {
@@ -86,8 +86,9 @@ export function TripsSummary({ testingMembers, crMembers, docMembers, supportMem
       totalTix,
       delta: computeDelta(totalPace, totalAvg60Daily, days),
       tbd: isTbd(team),
-      // No live source answered, so these are the static placeholder people.
-      sample: !isTbd(team) && !liveOverrides[team.key]?.length,
+      // No live source answered (missing or errored), so these are the static placeholder people.
+      // A live source with nobody in it is still live: it counts as 0.
+      sample: !isTbd(team) && liveOverrides[team.key] === undefined,
     }
   })
 
