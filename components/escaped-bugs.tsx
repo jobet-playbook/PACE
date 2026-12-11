@@ -81,7 +81,7 @@ export function EscapedBugsTable({ bugs }: EscapedBugsProps) {
         <div className="flex items-center gap-2">
           <ShieldAlert className="size-3.5 text-destructive-foreground" />
           <h3 className="text-xs font-semibold text-destructive-foreground">Escaped Bugs Log</h3>
-          <Badge variant="outline" className="ml-auto text-[9px] border-destructive-foreground/30 text-destructive-foreground">
+          <Badge variant="outline" className="ml-auto text-xs border-destructive-foreground/30 text-destructive-foreground">
             {filtered.length} escaped
           </Badge>
         </div>
@@ -89,24 +89,24 @@ export function EscapedBugsTable({ bugs }: EscapedBugsProps) {
 
       {/* Summary Cards */}
       <div className="grid grid-cols-5 gap-2">
-        <Card className="py-2 px-2.5 gap-0 text-center">
-          <span className="text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">Critical</span>
+        <Card className="py-3 px-3 gap-0 text-center">
+          <span className="text-xs font-semibold text-muted-foreground">Critical</span>
           <span className="text-sm font-bold text-destructive tabular-nums">{criticalCount}</span>
         </Card>
-        <Card className="py-2 px-2.5 gap-0 text-center">
-          <span className="text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">Production</span>
+        <Card className="py-3 px-3 gap-0 text-center">
+          <span className="text-xs font-semibold text-muted-foreground">Production</span>
           <span className="text-sm font-bold text-destructive tabular-nums">{prodCount}</span>
         </Card>
-        <Card className="py-2 px-2.5 gap-0 text-center">
-          <span className="text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">Avg Detection</span>
+        <Card className="py-3 px-3 gap-0 text-center">
+          <span className="text-xs font-semibold text-muted-foreground">Avg Detection</span>
           <span className="text-sm font-bold text-foreground tabular-nums">{avgDetectionDays}d</span>
         </Card>
-        <Card className="py-2 px-2.5 gap-0 text-center">
-          <span className="text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">QA Escapes</span>
+        <Card className="py-3 px-3 gap-0 text-center">
+          <span className="text-xs font-semibold text-muted-foreground">QA Escapes</span>
           <span className="text-sm font-bold text-primary tabular-nums">{qaEscapes}</span>
         </Card>
-        <Card className="py-2 px-2.5 gap-0 text-center">
-          <span className="text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">CR Escapes</span>
+        <Card className="py-3 px-3 gap-0 text-center">
+          <span className="text-xs font-semibold text-muted-foreground">CR Escapes</span>
           <span className="text-sm font-bold text-chart-3 tabular-nums">{crEscapes}</span>
         </Card>
       </div>
@@ -114,10 +114,10 @@ export function EscapedBugsTable({ bugs }: EscapedBugsProps) {
       {/* Filters */}
       <div className="flex flex-wrap items-center gap-2 rounded-lg bg-muted/50 border border-border px-3 py-2">
         <Filter className="size-3 text-muted-foreground" />
-        <span className="text-[9px] font-semibold text-muted-foreground uppercase tracking-wide">Filter By</span>
+        <span className="text-xs font-semibold text-muted-foreground">Filter By</span>
         
         <Select value={filterQA} onValueChange={setFilterQA}>
-          <SelectTrigger className="h-6 w-[130px] text-[10px]">
+          <SelectTrigger className="h-6 w-[130px] text-[13px]">
             <SelectValue placeholder="QA Owner" />
           </SelectTrigger>
           <SelectContent>
@@ -129,7 +129,7 @@ export function EscapedBugsTable({ bugs }: EscapedBugsProps) {
         </Select>
 
         <Select value={filterCoder} onValueChange={setFilterCoder}>
-          <SelectTrigger className="h-6 w-[130px] text-[10px]">
+          <SelectTrigger className="h-6 w-[130px] text-[13px]">
             <SelectValue placeholder="Developer" />
           </SelectTrigger>
           <SelectContent>
@@ -141,7 +141,7 @@ export function EscapedBugsTable({ bugs }: EscapedBugsProps) {
         </Select>
 
         <Select value={filterCR} onValueChange={setFilterCR}>
-          <SelectTrigger className="h-6 w-[130px] text-[10px]">
+          <SelectTrigger className="h-6 w-[130px] text-[13px]">
             <SelectValue placeholder="Code Reviewer" />
           </SelectTrigger>
           <SelectContent>
@@ -153,7 +153,7 @@ export function EscapedBugsTable({ bugs }: EscapedBugsProps) {
         </Select>
 
         <Select value={filterEscapedFrom} onValueChange={setFilterEscapedFrom}>
-          <SelectTrigger className="h-6 w-[110px] text-[10px]">
+          <SelectTrigger className="h-6 w-[110px] text-[13px]">
             <SelectValue placeholder="Escaped From" />
           </SelectTrigger>
           <SelectContent>
@@ -165,7 +165,7 @@ export function EscapedBugsTable({ bugs }: EscapedBugsProps) {
         </Select>
 
         <Select value={filterEnvironment} onValueChange={setFilterEnvironment}>
-          <SelectTrigger className="h-6 w-[100px] text-[10px]">
+          <SelectTrigger className="h-6 w-[100px] text-[13px]">
             <SelectValue placeholder="Environment" />
           </SelectTrigger>
           <SelectContent>
@@ -178,7 +178,7 @@ export function EscapedBugsTable({ bugs }: EscapedBugsProps) {
 
         {hasActiveFilters && (
           <button
-            className="text-[10px] text-primary hover:text-primary/80 font-medium underline underline-offset-2"
+            className="text-[13px] text-primary hover:text-primary/80 font-medium underline underline-offset-2"
             onClick={clearFilters}
           >
             Clear
@@ -196,42 +196,42 @@ export function EscapedBugsTable({ bugs }: EscapedBugsProps) {
           <Table>
             <TableHeader>
               <TableRow className="bg-muted/30">
-                <TableHead className="text-[10px]">Ticket</TableHead>
-                <TableHead className="text-[10px] w-[70px]">Severity</TableHead>
-                <TableHead className="text-[10px] w-[70px]">Env</TableHead>
-                <TableHead className="text-[10px] w-[80px]">Escaped</TableHead>
-                <TableHead className="text-[10px]">
+                <TableHead className="text-[13px]">Ticket</TableHead>
+                <TableHead className="text-[13px] w-[70px]">Severity</TableHead>
+                <TableHead className="text-[13px] w-[70px]">Env</TableHead>
+                <TableHead className="text-[13px] w-[80px]">Escaped</TableHead>
+                <TableHead className="text-[13px]">
                   <div className="flex items-center gap-1">
                     <Users className="size-2.5" /> QA
                   </div>
                 </TableHead>
-                <TableHead className="text-[10px]">
+                <TableHead className="text-[13px]">
                   <div className="flex items-center gap-1">
                     <Users className="size-2.5" /> Dev
                   </div>
                 </TableHead>
-                <TableHead className="text-[10px]">
+                <TableHead className="text-[13px]">
                   <div className="flex items-center gap-1">
                     <Users className="size-2.5" /> CR
                   </div>
                 </TableHead>
-                <TableHead className="text-[10px] w-[60px]">
+                <TableHead className="text-[13px] w-[60px]">
                   <div className="flex items-center gap-1">
                     <Clock className="size-2.5" /> Days
                   </div>
                 </TableHead>
-                <TableHead className="text-[10px]">Summary</TableHead>
-                <TableHead className="text-[10px]">Root Cause</TableHead>
-                <TableHead className="text-[10px]">Customer Impact</TableHead>
+                <TableHead className="text-[13px]">Summary</TableHead>
+                <TableHead className="text-[13px]">Root Cause</TableHead>
+                <TableHead className="text-[13px]">Customer Impact</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {filtered.map((bug) => (
-                <TableRow key={bug.id} className="text-[11px]">
+                <TableRow key={bug.id} className="text-[13px]">
                   <TableCell className="font-medium text-primary whitespace-nowrap">{bug.ticketKey}</TableCell>
                   <TableCell>
                     <Badge className={cn(
-                      "text-[9px] px-1.5 py-0",
+                      "text-xs px-1.5 py-0",
                       bug.severity === "Critical" 
                         ? "bg-destructive text-destructive-foreground" 
                         : "bg-primary/15 text-primary border border-primary/30"
@@ -242,7 +242,7 @@ export function EscapedBugsTable({ bugs }: EscapedBugsProps) {
                   </TableCell>
                   <TableCell>
                     <Badge variant="outline" className={cn(
-                      "text-[9px] px-1.5 py-0",
+                      "text-xs px-1.5 py-0",
                       bug.environment === "Production" ? "border-destructive text-destructive" :
                       bug.environment === "Staging" ? "border-primary text-primary" :
                       "border-muted-foreground text-muted-foreground"
@@ -252,7 +252,7 @@ export function EscapedBugsTable({ bugs }: EscapedBugsProps) {
                   </TableCell>
                   <TableCell>
                     <Badge variant="outline" className={cn(
-                      "text-[9px] px-1.5 py-0",
+                      "text-xs px-1.5 py-0",
                       bug.escapedFrom === "Both" ? "border-destructive text-destructive" :
                       bug.escapedFrom === "QA" ? "border-primary text-primary" :
                       "border-chart-3 text-chart-3"
@@ -266,10 +266,10 @@ export function EscapedBugsTable({ bugs }: EscapedBugsProps) {
                   <TableCell className="tabular-nums font-semibold text-foreground text-center">{bug.daysToDetect}d</TableCell>
                   <TableCell className="max-w-[180px] truncate text-muted-foreground">{bug.summary}</TableCell>
                   <TableCell className="max-w-[200px]">
-                    <span className="line-clamp-2 text-[10px] leading-tight text-muted-foreground">{bug.rootCause}</span>
+                    <span className="line-clamp-2 text-[13px] leading-tight text-muted-foreground">{bug.rootCause}</span>
                   </TableCell>
                   <TableCell className="max-w-[200px]">
-                    <span className="line-clamp-2 text-[10px] leading-tight text-destructive">{bug.customerImpact}</span>
+                    <span className="line-clamp-2 text-[13px] leading-tight text-destructive">{bug.customerImpact}</span>
                   </TableCell>
                 </TableRow>
               ))}

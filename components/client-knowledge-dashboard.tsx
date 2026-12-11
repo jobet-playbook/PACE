@@ -136,17 +136,17 @@ function KDSubtab({ category, docs, editLog }: KDSubtabProps) {
   return (
     <Tabs defaultValue="docs" className="gap-3">
       <TabsList className="h-8">
-        <TabsTrigger value="docs" className="gap-1 px-3 text-[10px]">
+        <TabsTrigger value="docs" className="gap-1 px-3 text-[13px]">
           <BookOpen className="size-3" />
           <span>Daily Additions</span>
-          <Badge variant="secondary" className="ml-1 h-4 px-1 text-[9px]">
+          <Badge variant="secondary" className="ml-1 h-4 px-1 text-xs">
             {localDocs.length}
           </Badge>
         </TabsTrigger>
-        <TabsTrigger value="edit-log" className="gap-1 px-3 text-[10px]">
+        <TabsTrigger value="edit-log" className="gap-1 px-3 text-[13px]">
           <History className="size-3" />
           <span>Edit Log</span>
-          <Badge variant="secondary" className="ml-1 h-4 px-1 text-[9px]">
+          <Badge variant="secondary" className="ml-1 h-4 px-1 text-xs">
             {categoryEditLog.length}
           </Badge>
         </TabsTrigger>
@@ -161,7 +161,7 @@ function KDSubtab({ category, docs, editLog }: KDSubtabProps) {
               size="sm"
               variant={isAddingNew ? "secondary" : "default"}
               onClick={() => setIsAddingNew(!isAddingNew)}
-              className="h-7 px-3 text-[10px] gap-1"
+              className="h-7 px-3 text-[13px] gap-1"
             >
               {isAddingNew ? (
                 <>
@@ -180,7 +180,7 @@ function KDSubtab({ category, docs, editLog }: KDSubtabProps) {
           {/* New Doc Form */}
           {isAddingNew && (
             <Card className="p-3 gap-2 border-primary/50 bg-primary/5">
-              <p className="text-[10px] font-semibold uppercase text-primary tracking-wide">
+              <p className="text-[13px] font-semibold uppercase text-primary tracking-wide">
                 New Knowledge Doc
               </p>
               <Input
@@ -204,7 +204,7 @@ function KDSubtab({ category, docs, editLog }: KDSubtabProps) {
                     setNewDocTitle("")
                     setNewDocContent("")
                   }}
-                  className="h-7 px-3 text-[10px]"
+                  className="h-7 px-3 text-[13px]"
                 >
                   Cancel
                 </Button>
@@ -212,7 +212,7 @@ function KDSubtab({ category, docs, editLog }: KDSubtabProps) {
                   size="sm"
                   onClick={handleAddNewDoc}
                   disabled={!newDocTitle.trim() || !newDocContent.trim()}
-                  className="h-7 px-3 text-[10px] gap-1"
+                  className="h-7 px-3 text-[13px] gap-1"
                 >
                   <Save className="size-3" />
                   Save Doc
@@ -240,7 +240,7 @@ function KDSubtab({ category, docs, editLog }: KDSubtabProps) {
                       {doc.isOfficial ? (
                         <Badge
                           variant="default"
-                          className="h-4 px-1.5 text-[8px] bg-chart-2 hover:bg-chart-2"
+                          className="h-4 px-1.5 text-[13px] bg-chart-2 hover:bg-chart-2"
                         >
                           <CheckCircle className="size-2 mr-0.5" />
                           Official
@@ -248,14 +248,14 @@ function KDSubtab({ category, docs, editLog }: KDSubtabProps) {
                       ) : (
                         <Badge
                           variant="outline"
-                          className="h-4 px-1.5 text-[8px] border-amber-500 text-amber-600"
+                          className="h-4 px-1.5 text-[13px] border-amber-500 text-amber-600"
                         >
                           <Clock className="size-2 mr-0.5" />
                           Pending
                         </Badge>
                       )}
                     </div>
-                    <p className="text-[9px] text-muted-foreground mt-0.5">
+                    <p className="text-xs text-muted-foreground mt-0.5">
                       By {doc.author} on {doc.dateAdded}
                       {doc.lastEdited && ` (edited ${doc.lastEdited})`}
                     </p>
@@ -277,21 +277,21 @@ function KDSubtab({ category, docs, editLog }: KDSubtabProps) {
                     <Textarea
                       value={editContent}
                       onChange={(e) => setEditContent(e.target.value)}
-                      className="min-h-[100px] text-[10px] font-mono"
+                      className="min-h-[100px] text-[13px] font-mono"
                     />
                     <div className="flex justify-end gap-2">
                       <Button
                         size="sm"
                         variant="ghost"
                         onClick={handleCancelEdit}
-                        className="h-6 px-2 text-[9px]"
+                        className="h-6 px-2 text-xs"
                       >
                         Cancel
                       </Button>
                       <Button
                         size="sm"
                         onClick={() => handleSaveEdit(doc)}
-                        className="h-6 px-2 text-[9px] gap-1"
+                        className="h-6 px-2 text-xs gap-1"
                       >
                         <Save className="size-2.5" />
                         Save
@@ -299,7 +299,7 @@ function KDSubtab({ category, docs, editLog }: KDSubtabProps) {
                     </div>
                   </div>
                 ) : (
-                  <pre className="text-[10px] text-muted-foreground whitespace-pre-wrap font-mono bg-muted/50 p-2 rounded">
+                  <pre className="text-[13px] text-muted-foreground whitespace-pre-wrap font-mono bg-muted/50 p-2 rounded">
                     {doc.content}
                   </pre>
                 )}
@@ -315,11 +315,11 @@ function KDSubtab({ category, docs, editLog }: KDSubtabProps) {
           <Table>
             <TableHeader>
               <TableRow className="bg-muted/50">
-                <TableHead className="text-[9px] font-semibold h-8 px-2">Type</TableHead>
-                <TableHead className="text-[9px] font-semibold h-8 px-2">Document</TableHead>
-                <TableHead className="text-[9px] font-semibold h-8 px-2">Edited By</TableHead>
-                <TableHead className="text-[9px] font-semibold h-8 px-2">Date</TableHead>
-                <TableHead className="text-[9px] font-semibold h-8 px-2">Notes</TableHead>
+                <TableHead className="text-xs font-semibold h-8 px-2">Type</TableHead>
+                <TableHead className="text-xs font-semibold h-8 px-2">Document</TableHead>
+                <TableHead className="text-xs font-semibold h-8 px-2">Edited By</TableHead>
+                <TableHead className="text-xs font-semibold h-8 px-2">Date</TableHead>
+                <TableHead className="text-xs font-semibold h-8 px-2">Notes</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -332,7 +332,7 @@ function KDSubtab({ category, docs, editLog }: KDSubtabProps) {
               ) : (
                 categoryEditLog.map((entry) => (
                   <TableRow key={entry.id}>
-                    <TableCell className="text-[10px] px-2 py-1.5">
+                    <TableCell className="text-[13px] px-2 py-1.5">
                       <Badge
                         variant={
                           entry.changeType === "Created"
@@ -342,7 +342,7 @@ function KDSubtab({ category, docs, editLog }: KDSubtabProps) {
                               : "outline"
                         }
                         className={cn(
-                          "text-[8px] h-4 px-1.5",
+                          "text-[13px] h-4 px-1.5",
                           entry.changeType === "Created" && "bg-chart-2 hover:bg-chart-2",
                           entry.changeType === "Updated" && "border-primary text-primary",
                           entry.changeType === "Approved" && "bg-chart-2/20 text-chart-2 border-chart-2"
@@ -351,14 +351,14 @@ function KDSubtab({ category, docs, editLog }: KDSubtabProps) {
                         {entry.changeType}
                       </Badge>
                     </TableCell>
-                    <TableCell className="text-[10px] px-2 py-1.5 font-medium max-w-[200px] truncate">
+                    <TableCell className="text-[13px] px-2 py-1.5 font-medium max-w-[200px] truncate">
                       {entry.docTitle}
                     </TableCell>
-                    <TableCell className="text-[10px] px-2 py-1.5">{entry.editedBy}</TableCell>
-                    <TableCell className="text-[10px] px-2 py-1.5 text-muted-foreground">
+                    <TableCell className="text-[13px] px-2 py-1.5">{entry.editedBy}</TableCell>
+                    <TableCell className="text-[13px] px-2 py-1.5 text-muted-foreground">
                       {entry.editedAt}
                     </TableCell>
-                    <TableCell className="text-[10px] px-2 py-1.5 text-muted-foreground max-w-[250px] truncate">
+                    <TableCell className="text-[13px] px-2 py-1.5 text-muted-foreground max-w-[250px] truncate">
                       {entry.notes}
                     </TableCell>
                   </TableRow>
@@ -376,14 +376,14 @@ export function ClientKnowledgeDashboard() {
   return (
     <div className="flex flex-col gap-4">
       {/* Header */}
-      <div className="rounded-lg bg-primary px-4 py-3">
+      <div>
         <div className="flex items-center gap-2">
-          <BookOpen className="size-4 text-primary-foreground" />
-          <h2 className="text-sm font-semibold text-primary-foreground">
-            Client.MD - Knowledge Documentation
-          </h2>
+          <BookOpen className="size-5 text-brand" />
+          <h1 className="m-0 text-[22px] font-semibold tracking-[-0.02em]">
+            Client.MD knowledge docs
+          </h1>
         </div>
-        <p className="text-[10px] text-primary-foreground/80 mt-1">
+        <p className="mt-1 text-sm text-muted-foreground">
           Daily additions to knowledge docs. Edit and save to add officially to files. All edits are logged.
         </p>
       </div>
@@ -394,21 +394,21 @@ export function ClientKnowledgeDashboard() {
           <TabsTrigger value="core" className="gap-1.5 px-4 text-xs">
             <FileText className="size-3.5" />
             <span>Core KD</span>
-            <Badge variant="secondary" className="ml-1 h-4 px-1 text-[9px]">
+            <Badge variant="secondary" className="ml-1 h-4 px-1 text-xs">
               {coreKnowledgeDocs.length}
             </Badge>
           </TabsTrigger>
           <TabsTrigger value="code-review" className="gap-1.5 px-4 text-xs">
             <Code className="size-3.5" />
             <span>Code Review KD</span>
-            <Badge variant="secondary" className="ml-1 h-4 px-1 text-[9px]">
+            <Badge variant="secondary" className="ml-1 h-4 px-1 text-xs">
               {codeReviewKnowledgeDocs.length}
             </Badge>
           </TabsTrigger>
           <TabsTrigger value="testing" className="gap-1.5 px-4 text-xs">
             <TestTube className="size-3.5" />
             <span>Testing KD</span>
-            <Badge variant="secondary" className="ml-1 h-4 px-1 text-[9px]">
+            <Badge variant="secondary" className="ml-1 h-4 px-1 text-xs">
               {testingKnowledgeDocs.length}
             </Badge>
           </TabsTrigger>

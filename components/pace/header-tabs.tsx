@@ -36,7 +36,7 @@ export function HeaderTabs({ current }: { current: TabId }) {
   }
 
   return (
-    <nav aria-label="PACE areas" aria-busy={pending || undefined} className="flex flex-wrap gap-0.5 px-6 pt-2.5">
+    <nav aria-label="PACE areas" aria-busy={pending || undefined} className="mx-auto flex max-w-[1680px] flex-wrap gap-0.5 px-1.5 pt-2.5 sm:px-[18px]">
       {TABS.map((t) => {
         const on = t.id === active
         return (

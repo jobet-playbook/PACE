@@ -51,7 +51,7 @@ export function PaceLineChart({ dashboardType, allMembers }: PaceLineChartProps)
   }
 
   return (
-    <Card className="gap-0 py-3 px-3">
+    <Card className="gap-0 px-5 py-4">
       {/* Chart Header + Filters */}
       <div className="flex flex-col gap-2 mb-3">
         <div className="flex items-center gap-2">
@@ -62,7 +62,7 @@ export function PaceLineChart({ dashboardType, allMembers }: PaceLineChartProps)
           <div className="flex items-center gap-1.5">
             <Calendar className="size-3 text-muted-foreground" />
             <Select value={range} onValueChange={(v) => setRange(v as DateRange)}>
-              <SelectTrigger className="h-7 w-[110px] text-[11px]">
+              <SelectTrigger className="h-7 w-[110px] text-[13px]">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -75,7 +75,7 @@ export function PaceLineChart({ dashboardType, allMembers }: PaceLineChartProps)
           <div className="flex items-center gap-1.5">
             <Clock className="size-3 text-muted-foreground" />
             <Select value={window} onValueChange={(v) => setWindow(v as TimeWindow)}>
-              <SelectTrigger className="h-7 w-[100px] text-[11px]">
+              <SelectTrigger className="h-7 w-[100px] text-[13px]">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -86,7 +86,7 @@ export function PaceLineChart({ dashboardType, allMembers }: PaceLineChartProps)
             </Select>
           </div>
           <Select value={member} onValueChange={setMember}>
-            <SelectTrigger className="h-7 w-[160px] text-[11px]">
+            <SelectTrigger className="h-7 w-[160px] text-[13px]">
               <SelectValue placeholder="Team Member" />
             </SelectTrigger>
             <SelectContent>
@@ -104,7 +104,7 @@ export function PaceLineChart({ dashboardType, allMembers }: PaceLineChartProps)
             <button
               key={s.key}
               onClick={() => toggleSeries(s.key)}
-              className="flex items-center gap-1 rounded-md px-2 py-1 text-[10px] font-medium transition-colors"
+              className="flex items-center gap-1 rounded-md px-2 py-1 text-[13px] font-medium transition-colors"
               style={{
                 backgroundColor: activeSeries.includes(s.key) ? s.color + "22" : "var(--color-muted)",
                 color: activeSeries.includes(s.key) ? s.color : "var(--color-muted-foreground)",
@@ -203,17 +203,22 @@ export function TripsLineChart() {
   }
 
   return (
-    <Card className="gap-0 py-3 px-3">
-      <div className="flex flex-col gap-2 mb-3">
-        <div className="flex items-center gap-2">
-          <TrendingUp className="size-3.5 text-primary" />
-          <h3 className="text-xs font-semibold text-foreground">TRIPS Trend Analysis</h3>
+    <Card className="gap-0 rounded-xl px-6 py-[22px] shadow-none">
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="m-0 flex items-center gap-2 text-base font-semibold tracking-[-0.01em]">
+            TRIPS trend
+            <span className="rounded-full bg-sunken px-2 py-0.5 text-[13px] font-medium text-muted-foreground" title="Static numbers, not yet read from Jira">
+              sample data
+            </span>
+          </h2>
+          <p className="mt-1.5 text-sm text-muted-foreground">Pace per letter over time. Click a series to hide or show it.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-1.5">
             <Calendar className="size-3 text-muted-foreground" />
             <Select value={range} onValueChange={(v) => setRange(v as DateRange)}>
-              <SelectTrigger className="h-7 w-[110px] text-[11px]">
+              <SelectTrigger className="h-9 w-[140px] text-[13px]">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -226,7 +231,7 @@ export function TripsLineChart() {
           <div className="flex items-center gap-1.5">
             <Clock className="size-3 text-muted-foreground" />
             <Select value={window} onValueChange={(v) => setWindow(v as TimeWindow)}>
-              <SelectTrigger className="h-7 w-[100px] text-[11px]">
+              <SelectTrigger className="h-9 w-[110px] text-[13px]">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -237,7 +242,7 @@ export function TripsLineChart() {
             </Select>
           </div>
           <Select value={metric} onValueChange={(v) => setMetric(v as typeof metric)}>
-            <SelectTrigger className="h-7 w-[130px] text-[11px]">
+            <SelectTrigger className="h-9 w-[150px] text-[13px]">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -248,13 +253,14 @@ export function TripsLineChart() {
             </SelectContent>
           </Select>
         </div>
+      </div>
 
-        <div className="flex flex-wrap gap-1.5">
+      <div className="mb-3 flex flex-wrap gap-1.5">
           {tripsSeriesConfig.map(s => (
             <button
               key={s.key}
               onClick={() => toggleSeries(s.key)}
-              className="flex items-center gap-1 rounded-md px-2 py-1 text-[10px] font-medium transition-colors"
+              className="flex min-h-8 items-center gap-1.5 rounded-2xl px-3 text-[13px] font-medium transition-colors"
               style={{
                 backgroundColor: activeSeries.includes(s.key) ? s.color + "22" : "var(--color-muted)",
                 color: activeSeries.includes(s.key) ? s.color : "var(--color-muted-foreground)",
@@ -262,41 +268,40 @@ export function TripsLineChart() {
               }}
             >
               <span
-                className="size-1.5 rounded-full"
+                className="size-2 rounded-full"
                 style={{ backgroundColor: activeSeries.includes(s.key) ? s.color : "var(--color-muted-foreground)" }}
               />
               {s.label}
             </button>
           ))}
-        </div>
       </div>
 
-      <div className="h-[280px] w-full">
+      <div className="h-[340px] w-full">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={data} margin={{ top: 4, right: 8, left: -12, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
             <XAxis
               dataKey="label"
-              tick={{ fontSize: 9, fill: "var(--color-muted-foreground)" }}
+              tick={{ fontSize: 12, fill: "var(--color-muted-foreground)" }}
               tickLine={false}
               axisLine={{ stroke: "var(--color-border)" }}
               interval="preserveStartEnd"
             />
             <YAxis
-              tick={{ fontSize: 9, fill: "var(--color-muted-foreground)" }}
+              tick={{ fontSize: 12, fill: "var(--color-muted-foreground)" }}
               tickLine={false}
               axisLine={false}
             />
             <Tooltip
               contentStyle={{
-                fontSize: 11,
+                fontSize: 12,
                 backgroundColor: "var(--color-card)",
                 borderColor: "var(--color-border)",
                 borderRadius: 6,
               }}
             />
             <Legend
-              wrapperStyle={{ fontSize: 10 }}
+              wrapperStyle={{ fontSize: 12 }}
               iconType="plainline"
               iconSize={12}
             />

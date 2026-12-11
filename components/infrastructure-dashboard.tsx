@@ -115,7 +115,7 @@ export function InfrastructureDashboard() {
             </Tooltip>
           </div>
           <Select value={timeWindow} onValueChange={setTimeWindow}>
-            <SelectTrigger className="h-7 w-[140px] text-[11px]">
+            <SelectTrigger className="h-7 w-[140px] text-[13px]">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -134,29 +134,29 @@ export function InfrastructureDashboard() {
           <div className="flex flex-col gap-3">
             {/* Pace Summary Cards */}
             <div className="grid grid-cols-4 gap-2">
-              <Card className="py-2 px-2.5 gap-0 text-center">
-                <p className="text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">Total SP</p>
+              <Card className="py-3 px-3 gap-0 text-center">
+                <p className="text-xs font-semibold text-muted-foreground">Total SP</p>
                 <p className="text-lg font-bold text-foreground tabular-nums">{paceSummary.totalSP}</p>
               </Card>
-              <Card className="py-2 px-2.5 gap-0 text-center">
-                <p className="text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">RICE Tix</p>
+              <Card className="py-3 px-3 gap-0 text-center">
+                <p className="text-xs font-semibold text-muted-foreground">RICE Tix</p>
                 <p className="text-lg font-bold text-chart-1 tabular-nums">{paceSummary.riceTickets}</p>
               </Card>
-              <Card className="py-2 px-2.5 gap-0 text-center">
-                <p className="text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">Jira Tasks</p>
+              <Card className="py-3 px-3 gap-0 text-center">
+                <p className="text-xs font-semibold text-muted-foreground">Jira Tasks</p>
                 <p className="text-lg font-bold text-chart-3 tabular-nums">{paceSummary.jiraTasks}</p>
               </Card>
-              <Card className="py-2 px-2.5 gap-0 text-center">
-                <p className="text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">Weekly</p>
+              <Card className="py-3 px-3 gap-0 text-center">
+                <p className="text-xs font-semibold text-muted-foreground">Weekly</p>
                 <p className="text-lg font-bold text-chart-2 tabular-nums">{paceSummary.weeklySummary}</p>
               </Card>
             </div>
 
             {/* Pace Items Table */}
-            <Card className="py-2.5 px-3 gap-0">
+            <Card className="px-5 py-4 gap-0">
               <div className="flex items-center gap-1.5 mb-2">
                 <Activity className="size-3 text-primary" />
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                <p className="text-[13px] font-semibold text-muted-foreground">
                   Infrastructure Pace Items ({filteredItems.length})
                 </p>
               </div>
@@ -164,25 +164,25 @@ export function InfrastructureDashboard() {
                 <Table>
                   <TableHeader>
                     <TableRow className="hover:bg-transparent">
-                      <TableHead className="text-[9px] h-7 font-semibold">ID</TableHead>
-                      <TableHead className="text-[9px] h-7 font-semibold">Description</TableHead>
-                      <TableHead className="text-[9px] h-7 font-semibold">Type</TableHead>
-                      <TableHead className="text-[9px] h-7 font-semibold text-center">SP</TableHead>
-                      <TableHead className="text-[9px] h-7 font-semibold">Date</TableHead>
+                      <TableHead className="text-xs h-7 font-semibold">ID</TableHead>
+                      <TableHead className="text-xs h-7 font-semibold">Description</TableHead>
+                      <TableHead className="text-xs h-7 font-semibold">Type</TableHead>
+                      <TableHead className="text-xs h-7 font-semibold text-center">SP</TableHead>
+                      <TableHead className="text-xs h-7 font-semibold">Date</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {filteredItems.map((item) => (
                       <TableRow key={item.id} className="hover:bg-muted/30">
-                        <TableCell className="text-[10px] py-1.5 font-medium text-primary">{item.id}</TableCell>
-                        <TableCell className="text-[10px] py-1.5 max-w-[200px] truncate" title={item.description}>
+                        <TableCell className="text-[13px] py-1.5 font-medium text-primary">{item.id}</TableCell>
+                        <TableCell className="text-[13px] py-1.5 max-w-[200px] truncate" title={item.description}>
                           {item.description}
                         </TableCell>
-                        <TableCell className="text-[10px] py-1.5">
+                        <TableCell className="text-[13px] py-1.5">
                           <Badge
                             variant="outline"
                             className={cn(
-                              "text-[8px] px-1.5 py-0",
+                              "text-[13px] px-1.5 py-0",
                               item.type === "RICE Ticket" && "border-chart-1 text-chart-1",
                               item.type === "Jira Task" && "border-chart-3 text-chart-3",
                               item.type === "Weekly Summary" && "border-chart-2 text-chart-2"
@@ -191,13 +191,13 @@ export function InfrastructureDashboard() {
                             {item.type}
                           </Badge>
                         </TableCell>
-                        <TableCell className="text-[10px] py-1.5 text-center font-semibold tabular-nums">{item.sp}</TableCell>
-                        <TableCell className="text-[10px] py-1.5 text-muted-foreground tabular-nums">{item.completedDate}</TableCell>
+                        <TableCell className="text-[13px] py-1.5 text-center font-semibold tabular-nums">{item.sp}</TableCell>
+                        <TableCell className="text-[13px] py-1.5 text-muted-foreground tabular-nums">{item.completedDate}</TableCell>
                       </TableRow>
                     ))}
                     {filteredItems.length === 0 && (
                       <TableRow>
-                        <TableCell colSpan={5} className="text-center text-[10px] py-4 text-muted-foreground">
+                        <TableCell colSpan={5} className="text-center text-[13px] py-4 text-muted-foreground">
                           No items in selected time window
                         </TableCell>
                       </TableRow>
@@ -211,10 +211,10 @@ export function InfrastructureDashboard() {
           {/* Right Column: Health Metrics + AWS Costs */}
           <div className="flex flex-col gap-3">
             {/* Health Metrics */}
-            <Card className="py-2.5 px-3 gap-0">
+            <Card className="px-5 py-4 gap-0">
               <div className="flex items-center gap-1.5 mb-2">
                 <AlertTriangle className="size-3 text-destructive" />
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                <p className="text-[13px] font-semibold text-muted-foreground">
                   Infrastructure Health Metrics
                 </p>
               </div>
@@ -225,19 +225,19 @@ export function InfrastructureDashboard() {
                   const isGood = metric.isGoodWhenLow ? delta < 0 : delta > 0
                   return (
                     <div key={metric.label} className="flex flex-col gap-0.5 rounded-md border border-border bg-muted/30 p-2">
-                      <p className="text-[9px] font-semibold text-muted-foreground truncate">{metric.label}</p>
+                      <p className="text-xs font-semibold text-muted-foreground truncate">{metric.label}</p>
                       <div className="flex items-baseline gap-1">
                         <span className="text-base font-bold tabular-nums text-foreground">
                           {metric.current.toLocaleString()}
                         </span>
-                        <span className="text-[9px] text-muted-foreground">{metric.unit}</span>
+                        <span className="text-xs text-muted-foreground">{metric.unit}</span>
                       </div>
                       <div className="flex items-center gap-1">
                         <TrendIcon trend={metric.trend} isGoodWhenLow={metric.isGoodWhenLow} />
-                        <span className={cn("text-[9px] font-medium tabular-nums", isGood ? "text-chart-2" : "text-destructive")}>
+                        <span className={cn("text-xs font-medium tabular-nums", isGood ? "text-chart-2" : "text-destructive")}>
                           {delta > 0 ? "+" : ""}{deltaPercent}%
                         </span>
-                        <span className="text-[9px] text-muted-foreground">vs prev</span>
+                        <span className="text-xs text-muted-foreground">vs prev</span>
                       </div>
                     </div>
                   )
@@ -246,15 +246,15 @@ export function InfrastructureDashboard() {
             </Card>
 
             {/* AWS Clients Summary */}
-            <Card className="py-2.5 px-3 gap-0">
+            <Card className="px-5 py-4 gap-0">
               <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center gap-1.5">
                   <Cloud className="size-3 text-chart-3" />
-                  <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  <p className="text-[13px] font-semibold text-muted-foreground">
                     AWS Client Metrics
                   </p>
                 </div>
-                <div className="flex items-center gap-3 text-[9px]">
+                <div className="flex items-center gap-3 text-xs">
                   <span className="text-muted-foreground">
                     <strong className="text-foreground">{totalAwsClients}</strong> Clients
                   </span>
@@ -267,23 +267,23 @@ export function InfrastructureDashboard() {
                 <Table>
                   <TableHeader>
                     <TableRow className="hover:bg-transparent">
-                      <TableHead className="text-[9px] h-7 font-semibold">Client</TableHead>
-                      <TableHead className="text-[9px] h-7 font-semibold text-right">Revenue</TableHead>
-                      <TableHead className="text-[9px] h-7 font-semibold text-right">AWS Cost</TableHead>
-                      <TableHead className="text-[9px] h-7 font-semibold text-right">% of Rev</TableHead>
+                      <TableHead className="text-xs h-7 font-semibold">Client</TableHead>
+                      <TableHead className="text-xs h-7 font-semibold text-right">Revenue</TableHead>
+                      <TableHead className="text-xs h-7 font-semibold text-right">AWS Cost</TableHead>
+                      <TableHead className="text-xs h-7 font-semibold text-right">% of Rev</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {awsClientMetrics.map((client) => (
                       <TableRow key={client.clientName} className="hover:bg-muted/30">
-                        <TableCell className="text-[10px] py-1.5 font-medium">{client.clientName}</TableCell>
-                        <TableCell className="text-[10px] py-1.5 text-right tabular-nums">
+                        <TableCell className="text-[13px] py-1.5 font-medium">{client.clientName}</TableCell>
+                        <TableCell className="text-[13px] py-1.5 text-right tabular-nums">
                           ${client.monthlyRevenue.toLocaleString()}
                         </TableCell>
-                        <TableCell className="text-[10px] py-1.5 text-right tabular-nums">
+                        <TableCell className="text-[13px] py-1.5 text-right tabular-nums">
                           ${client.awsCost.toLocaleString()}
                         </TableCell>
-                        <TableCell className="text-[10px] py-1.5 text-right tabular-nums">
+                        <TableCell className="text-[13px] py-1.5 text-right tabular-nums">
                           <span className={cn("font-semibold", client.costAsPercentOfRevenue > 10 ? "text-destructive" : "text-chart-2")}>
                             {client.costAsPercentOfRevenue.toFixed(1)}%
                           </span>
@@ -295,8 +295,8 @@ export function InfrastructureDashboard() {
               </div>
               {/* Totals Row */}
               <div className="flex items-center justify-between border-t border-border pt-2 mt-2">
-                <span className="text-[10px] font-semibold text-muted-foreground">TOTAL</span>
-                <div className="flex items-center gap-4 text-[10px]">
+                <span className="text-[13px] font-semibold text-muted-foreground">TOTAL</span>
+                <div className="flex items-center gap-4 text-[13px]">
                   <span className="tabular-nums">
                     <DollarSign className="size-2.5 inline text-muted-foreground" />
                     <strong>{totalRevenue.toLocaleString()}</strong>

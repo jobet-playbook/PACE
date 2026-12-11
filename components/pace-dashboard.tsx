@@ -103,9 +103,9 @@ export function PaceDashboardTab({
       {/* Filters */}
       <div className="flex flex-wrap items-center gap-2.5 rounded-lg bg-card border border-border px-3 py-2.5">
         <Filter className="size-3.5 text-muted-foreground" />
-        <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide">Filters</span>
+        <span className="text-[13px] font-semibold text-muted-foreground">Filters</span>
         <Select value={filterMember} onValueChange={setFilterMember}>
-          <SelectTrigger className="h-7 w-[180px] text-[11px]">
+          <SelectTrigger className="h-7 w-[180px] text-[13px]">
             <SelectValue placeholder="Team Member" />
           </SelectTrigger>
           <SelectContent>
@@ -116,7 +116,7 @@ export function PaceDashboardTab({
           </SelectContent>
         </Select>
         <Select value={filterStatus} onValueChange={setFilterStatus}>
-          <SelectTrigger className="h-7 w-[160px] text-[11px]">
+          <SelectTrigger className="h-7 w-[160px] text-[13px]">
             <SelectValue placeholder="Status" />
           </SelectTrigger>
           <SelectContent>
@@ -128,7 +128,7 @@ export function PaceDashboardTab({
         </Select>
         {(filterMember !== "all" || filterStatus !== "all") && (
           <button
-            className="text-[11px] text-primary hover:text-primary/80 font-medium underline underline-offset-2"
+            className="text-[13px] text-primary hover:text-primary/80 font-medium underline underline-offset-2"
             onClick={() => { setFilterMember("all"); setFilterStatus("all") }}
           >
             Clear
@@ -139,38 +139,38 @@ export function PaceDashboardTab({
       {/* Inner Subtabs */}
       <Tabs defaultValue="team" className="gap-3">
         <TabsList className="h-8 bg-muted/50">
-          <TabsTrigger value="team" className="gap-1 px-3 text-[11px]">
+          <TabsTrigger value="team" className="gap-1 px-3 text-[13px]">
             <Users className="size-3" />
             <span>Team Metrics</span>
           </TabsTrigger>
-          <TabsTrigger value="individual" className="gap-1 px-3 text-[11px]">
+          <TabsTrigger value="individual" className="gap-1 px-3 text-[13px]">
             <User className="size-3" />
             <span>Individual Metrics</span>
           </TabsTrigger>
-          <TabsTrigger value="issues" className="gap-1 px-3 text-[11px]">
+          <TabsTrigger value="issues" className="gap-1 px-3 text-[13px]">
             <AlertCircle className="size-3" />
             <span>Issues</span>
             {totalIssues > 0 && (
-              <span className="ml-0.5 flex size-4 items-center justify-center rounded-full bg-destructive text-destructive-foreground text-[8px] font-bold">
+              <span className="ml-0.5 flex size-4 items-center justify-center rounded-full bg-destructive text-destructive-foreground text-[13px] font-bold">
                 {totalIssues}
               </span>
             )}
           </TabsTrigger>
-          <TabsTrigger value="ai-insights" className="gap-1 px-3 text-[11px]">
+          <TabsTrigger value="ai-insights" className="gap-1 px-3 text-[13px]">
             <Sparkles className="size-3" />
             <span>AI Insights</span>
             {aiInsights.length > 0 && (
-              <span className="ml-0.5 flex size-4 items-center justify-center rounded-full bg-chart-2 text-card text-[8px] font-bold">
+              <span className="ml-0.5 flex size-4 items-center justify-center rounded-full bg-chart-2 text-card text-[13px] font-bold">
                 {aiInsights.length}
               </span>
             )}
           </TabsTrigger>
           {showEscapedBugs && (
-            <TabsTrigger value="escaped-bugs" className="gap-1 px-3 text-[11px]">
+            <TabsTrigger value="escaped-bugs" className="gap-1 px-3 text-[13px]">
               <ShieldAlert className="size-3" />
               <span>Escaped Bugs</span>
               {escapedBugs.length > 0 && (
-                <span className="ml-0.5 flex size-4 items-center justify-center rounded-full bg-destructive text-destructive-foreground text-[8px] font-bold">
+                <span className="ml-0.5 flex size-4 items-center justify-center rounded-full bg-destructive text-destructive-foreground text-[13px] font-bold">
                   {escapedBugs.length}
                 </span>
               )}

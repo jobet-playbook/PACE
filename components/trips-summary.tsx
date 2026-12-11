@@ -1,20 +1,8 @@
 "use client"
 
 import { useState } from "react"
-import { Card } from "@/components/ui/card"
-import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
-import {
-  Zap,
-  TrendingUp,
-  TrendingDown,
-  Layers,
-  Activity,
-  Code,
-  Wrench,
-  FileText,
-  Headphones,
-} from "lucide-react"
+import { Card, CardTitle, Answer, Strong } from "@/components/pace/ui"
 import { TripsLineChart } from "@/components/pace-line-chart"
 import {
   tripsTeams,
@@ -28,32 +16,18 @@ import {
 const dayOptions = [7, 14, 30] as const
 type DayWindow = (typeof dayOptions)[number]
 
-const metricIcons: Record<string, React.ElementType> = {
-  T: Zap,
-  R: Code,
-  I: Wrench,
-  P: FileText,
-  S: Headphones,
-}
-
-const metricColors: Record<string, string> = {
-  T: "bg-primary text-primary-foreground",
-  R: "bg-chart-3 text-card",
-  I: "bg-chart-4 text-card-foreground",
-  P: "bg-chart-2 text-card",
-  S: "bg-chart-5 text-card",
-}
-
-const metricBorderColors: Record<string, string> = {
-  T: "border-l-primary",
-  R: "border-l-chart-3",
-  I: "border-l-chart-4",
-  P: "border-l-chart-2",
-  S: "border-l-chart-5",
+// Same colours as the series in the TRIPS trend chart.
+const letterSwatch: Record<string, string> = {
+  T: "var(--color-chart-1)",
+  R: "var(--color-chart-3)",
+  I: "var(--color-chart-4)",
+  P: "var(--color-chart-2)",
+  S: "var(--color-chart-5)",
+  Dev: "var(--color-muted-foreground)",
 }
 
 // ========================================
-// Compute % diff vs 60-day average
+// % diff vs 60-day average
 // ========================================
 
 function computeDelta(currentPace: number, avg60DailyPace: number, days: number): number | null {
@@ -63,19 +37,24 @@ function computeDelta(currentPace: number, avg60DailyPace: number, days: number)
   return ((currentPace - expectedPace) / expectedPace) * 100
 }
 
-function DeltaBadge({ delta }: { delta: number | null }) {
-  if (delta === null) return null
-  const isPositive = delta >= 0
-  const Icon = isPositive ? TrendingUp : TrendingDown
+function Delta({ delta, suffix }: { delta: number | null; suffix?: string }) {
+  if (delta === null) return <span className="text-muted-foreground">–</span>
+  const up = delta >= 0
   return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-0.5 text-[8px] font-semibold tabular-nums",
-        isPositive ? "text-chart-2" : "text-destructive"
-      )}
-    >
-      <Icon className="size-2.5" />
-      {isPositive ? "+" : ""}{delta.toFixed(0)}%
+    <span className={cn("tabular-nums", up ? "text-good" : "text-bad")}>
+      {up ? "↑" : "↓"} {Math.abs(delta).toFixed(0)}%{suffix ? <span className="text-muted-foreground"> {suffix}</span> : null}
+    </span>
+  )
+}
+
+function isTbd(team: { members: { name: string }[] }) {
+  return team.members.length === 1 && team.members[0].name === "TBD"
+}
+
+function SampleTag() {
+  return (
+    <span className="rounded-full bg-sunken px-2 py-0.5 text-[13px] font-medium text-muted-foreground" title="Static numbers, not yet read from Jira">
+      sample data
     </span>
   )
 }
@@ -90,7 +69,7 @@ interface TripsSummaryProps {
 export function TripsSummary({ testingMembers, crMembers, docMembers, supportMembers }: TripsSummaryProps) {
   const [days, setDays] = useState<DayWindow>(7)
 
-  // Use live data if available, otherwise fall back to static data
+  // Live members replace the static ones where a live source exists.
   const liveOverrides: Record<string, TripsMemberPace[] | undefined> = {
     T: testingMembers,
     R: crMembers,
@@ -98,333 +77,317 @@ export function TripsSummary({ testingMembers, crMembers, docMembers, supportMem
     S: supportMembers,
   }
 
-  const updatedTripsTeams = tripsTeams.map((team) => {
+  const teams = tripsTeams.map((team) => {
     const liveMembers = liveOverrides[team.key]
-    if (liveMembers && liveMembers.length > 0) {
-      return { ...team, members: liveMembers }
-    }
-    return team
+    return liveMembers && liveMembers.length > 0 ? { ...team, members: liveMembers } : team
   })
 
-  // Compute totals per letter
-  const letterTotals = updatedTripsTeams.map((team) => {
+  const letterTotals = teams.map((team) => {
     const totalPace = team.members.reduce((s, m) => s + m.pace[days], 0)
     const totalSP = team.members.reduce((s, m) => s + m.sp[days], 0)
     const totalTix = team.members.reduce((s, m) => s + m.tickets[days], 0)
     const totalAvg60Daily = team.members.reduce((s, m) => s + m.avg60DailyPace, 0)
-    const delta = computeDelta(totalPace, totalAvg60Daily, days)
-    return { key: team.key, totalPace, totalSP, totalTix, delta }
+    return {
+      team,
+      totalPace,
+      totalSP,
+      totalTix,
+      delta: computeDelta(totalPace, totalAvg60Daily, days),
+      tbd: isTbd(team),
+    }
   })
 
-  const tripsGrandTotal = letterTotals.reduce((s, l) => s + l.totalPace, 0)
-  const devGrandTotal = devTeamMembers.reduce((s, m) => s + m.pace[days], 0)
+  const tripsTotal = letterTotals.reduce((s, l) => s + l.totalPace, 0)
+  const tripsDelta = computeDelta(
+    tripsTotal,
+    teams.reduce((s, t) => s + t.members.reduce((a, m) => a + m.avg60DailyPace, 0), 0),
+    days,
+  )
+  const devTotal = devTeamMembers.reduce((s, m) => s + m.pace[days], 0)
+  const devDelta = computeDelta(devTotal, devTeamMembers.reduce((s, m) => s + m.avg60DailyPace, 0), days)
+  const devMultiple = devTotal / ((DEV_2025_MONTHLY_BASELINE / 30) * days * devTeamMembers.length)
 
   return (
     <div className="flex flex-col gap-5">
-      {/* Day Window Selector */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <Layers className="size-4 text-primary" />
-          <h2 className="text-sm font-semibold text-foreground">TRIPS Team Pace</h2>
+      {/* Title + range */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="m-0 text-[22px] font-semibold tracking-[-0.02em]">TRIPS pace</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            The team moved <Strong>{tripsTotal.toFixed(1)} SP</Strong> in the last {days} days
+            {tripsDelta !== null ? (
+              <>
+                , <Delta delta={tripsDelta} suffix="vs the 60-day average" />
+              </>
+            ) : null}
+            .
+          </p>
         </div>
-        <div className="flex items-center gap-1 rounded-lg border border-border p-0.5">
+        <div role="group" aria-label="Range" className="flex gap-0.5 rounded-lg bg-sunken p-[3px]">
           {dayOptions.map((d) => (
             <button
               key={d}
+              type="button"
               onClick={() => setDays(d)}
+              aria-pressed={days === d}
               className={cn(
-                "rounded-md px-3 py-1 text-[11px] font-medium transition-colors",
+                "flex min-h-[30px] items-center rounded-md px-3 text-[13px]",
                 days === d
-                  ? "bg-primary text-primary-foreground"
-                  : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                  ? "bg-pill-on font-semibold text-foreground shadow-[0_1px_2px_rgba(0,0,0,.08)]"
+                  : "text-muted-foreground hover:text-foreground",
               )}
             >
-              Last {d} Days
+              Last {d} days
             </button>
           ))}
         </div>
       </div>
 
-      {/* TRIPS Overview Row - compact totals */}
-      <div className="grid grid-cols-5 gap-2">
-        {letterTotals.map((lt) => {
-          const team = updatedTripsTeams.find((t) => t.key === lt.key)!
-          const Icon = metricIcons[lt.key]
-          return (
-            <Card key={lt.key} className={cn("py-2 px-2.5 gap-0 border-l-3", metricBorderColors[lt.key])}>
-              <div className="flex items-center gap-1.5 mb-1">
-                <span className={cn("flex items-center justify-center size-5 rounded text-[9px] font-bold", metricColors[lt.key])}>
-                  <Icon className="size-3" />
-                </span>
-                <span className="text-[10px] font-semibold text-foreground truncate">{lt.key}</span>
-              </div>
-              <div className="flex items-baseline gap-1.5">
-                <span className="text-base font-bold tabular-nums text-foreground leading-tight">
-                  {lt.totalPace.toFixed(1)}
-                </span>
-                <DeltaBadge delta={lt.delta} />
-              </div>
-              <span className="text-[9px] text-muted-foreground">{lt.totalSP} SP / {lt.totalTix} tix</span>
-            </Card>
-          )
-        })}
+      {/* KPI tiles: one per letter, then Dev */}
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+        {letterTotals.map((lt) => (
+          <Tile
+            key={lt.team.key}
+            swatch={letterSwatch[lt.team.key]}
+            letter={lt.team.key}
+            name={lt.team.label.replace(/^[A-Z] - /, "")}
+            muted={lt.tbd}
+            value={lt.tbd ? "–" : lt.totalPace.toFixed(1)}
+            foot={lt.tbd ? <span className="text-muted-foreground">Not tracked yet</span> : <Delta delta={lt.delta} suffix="vs 60d" />}
+            sub={lt.tbd ? null : `${lt.totalSP} SP · ${lt.totalTix} tickets`}
+          />
+        ))}
+        <Tile
+          swatch={letterSwatch.Dev}
+          letter="D"
+          name="Software dev"
+          value={devTotal.toFixed(1)}
+          foot={<Delta delta={devDelta} suffix="vs 60d" />}
+          sub={
+            <span className={devMultiple >= 1 ? "text-good" : "text-bad"}>
+              {devMultiple.toFixed(2)}× the 2025 baseline
+            </span>
+          }
+        />
       </div>
 
-      {/* Grand Totals Row */}
-      <div className="grid grid-cols-2 gap-3">
-        <Card className="py-2 px-3 gap-0 border-l-3 border-l-primary">
-          <span className="text-[9px] font-semibold uppercase text-muted-foreground tracking-wider">TRIPS Total Pace</span>
-          <div className="flex items-baseline gap-1.5">
-            <span className="text-lg font-bold tabular-nums text-foreground leading-tight">
-              {tripsGrandTotal.toFixed(1)} <span className="text-[10px] font-normal text-muted-foreground">SP</span>
-            </span>
-            <span className="text-[9px] text-muted-foreground">vs 60d avg</span>
-            <DeltaBadge
-              delta={computeDelta(
-                tripsGrandTotal,
-                updatedTripsTeams.reduce((s, t) => s + t.members.reduce((a, m) => a + m.avg60DailyPace, 0), 0),
-                days
-              )}
-            />
-          </div>
-        </Card>
-        <Card className="py-2 px-3 gap-0 border-l-3 border-l-chart-2">
-          <span className="text-[9px] font-semibold uppercase text-muted-foreground tracking-wider">Dev Total Pace</span>
-          <div className="flex items-baseline gap-2">
-            <span className="text-lg font-bold tabular-nums text-foreground leading-tight">
-              {devGrandTotal.toFixed(1)} <span className="text-[10px] font-normal text-muted-foreground">SP</span>
-            </span>
-            <DevBaselineBadge pace={devGrandTotal} days={days} members={devTeamMembers.length} />
-            <DeltaBadge
-              delta={computeDelta(
-                devGrandTotal,
-                devTeamMembers.reduce((s, m) => s + m.avg60DailyPace, 0),
-                days
-              )}
-            />
-          </div>
-        </Card>
-      </div>
+      {/* Trend, full width */}
+      <TripsLineChart />
 
-      {/* Two-Column Layout: Pace Tables (left/top) + Chart (right/bottom) */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* Left/Top: Pace Comparison Tables */}
-        <div className="flex flex-col gap-2">
-          {updatedTripsTeams.map((team) => (
-            <LetterPaceTable key={team.key} team={team} days={days} />
+      {/* Team tables, two per row on wide screens */}
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        {letterTotals
+          .filter((lt) => !lt.tbd)
+          .map((lt) => (
+            <TeamTable key={lt.team.key} team={lt.team} days={days} swatch={letterSwatch[lt.team.key]} />
           ))}
-          {/* Dev Team Table */}
-          <DevPaceTable devMembers={devTeamMembers} days={days} />
-        </div>
-
-        {/* Right/Bottom: TRIPS Trend Chart */}
-        <div className="flex flex-col h-full min-h-[500px]">
-          <TripsLineChart />
-        </div>
+        <DevTable devMembers={devTeamMembers} days={days} />
       </div>
     </div>
   )
 }
 
 // ========================================
-// Dev 2025 Baseline Badge
+// KPI tile
 // ========================================
 
-function DevBaselineBadge({ pace, days, members }: { pace: number; days: DayWindow; members: number }) {
-  const baselinePerMember = (DEV_2025_MONTHLY_BASELINE / 30) * days
-  const totalBaseline = baselinePerMember * members
-  const multiple = pace / totalBaseline
-
+function Tile({
+  swatch,
+  letter,
+  name,
+  value,
+  foot,
+  sub,
+  muted,
+}: {
+  swatch: string
+  letter: string
+  name: string
+  value: string
+  foot: React.ReactNode
+  sub: React.ReactNode
+  muted?: boolean
+}) {
   return (
-    <Badge
-      className={cn(
-        "text-[9px] px-1.5 py-0",
-        multiple >= 1 ? "bg-chart-2/15 text-chart-2" : "bg-destructive/15 text-destructive"
-      )}
-    >
-      {multiple.toFixed(2)}x 2025
-    </Badge>
+    <div className={cn("rounded-xl border border-border bg-card px-5 py-4", muted && "bg-sunken/50")}>
+      <div className="flex items-center gap-2 text-[13px] text-muted-foreground">
+        <span
+          className="flex size-5 items-center justify-center rounded-[5px] text-[13px] font-bold text-white dark:text-[#0F1115]"
+          style={{ background: muted ? "var(--color-muted-foreground)" : swatch }}
+          aria-hidden
+        >
+          {letter}
+        </span>
+        <span className="truncate">{name}</span>
+      </div>
+      <div className={cn("mt-2 text-[28px] font-semibold leading-none tracking-[-0.02em] tabular-nums", muted && "text-muted-foreground")}>
+        {value}
+        {!muted ? <span className="ml-1 text-sm font-normal text-muted-foreground">SP</span> : null}
+      </div>
+      <div className="mt-2 text-[13px]">{foot}</div>
+      {sub ? <div className="mt-0.5 text-xs text-muted-foreground">{sub}</div> : null}
+    </div>
   )
 }
 
 // ========================================
-// Letter Pace Mini Table
+// Team tables
 // ========================================
 
-function LetterPaceTable({ team, days }: { team: TripsLetterTeam; days: DayWindow }) {
-  const Icon = metricIcons[team.key]
+const th = "px-3 py-2 text-xs font-medium text-muted-foreground"
+const td = "px-3 py-2 text-[13px] tabular-nums"
+
+function useActiveSplit<T extends { name: string; pace: Record<number, number>; sp: Record<number, number>; tickets: Record<number, number> }>(
+  members: T[],
+  days: DayWindow,
+) {
+  const [showAll, setShowAll] = useState(false)
+  const sorted = [...members].sort((a, b) => b.pace[days] - a.pace[days])
+  const active = sorted.filter((m) => m.pace[days] > 0 || m.sp[days] > 0 || m.tickets[days] > 0)
+  const hidden = sorted.length - Math.min(active.length, TOP_ROWS)
+  return { rows: showAll ? sorted : active.slice(0, TOP_ROWS), hidden, showAll, setShowAll }
+}
+
+// Long teams show their top people; the rest (including anyone idle) is one click away.
+const TOP_ROWS = 8
+
+function MoreToggle({ hidden, showAll, onToggle }: { hidden: number; showAll: boolean; onToggle: () => void }) {
+  if (hidden === 0 && !showAll) return null
+  return (
+    <button type="button" onClick={onToggle} className="mt-2 min-h-9 text-[13px] text-link hover:underline">
+      {showAll ? "Show top people only" : `Show ${hidden} more`}
+    </button>
+  )
+}
+
+function TableHead({ swatch, title, sub, tag }: { swatch: string; title: string; sub: string; tag?: React.ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-start justify-between gap-2">
+      <div>
+        <CardTitle>
+          <span className="mr-2 inline-block size-2.5 rounded-[3px] align-middle" style={{ background: swatch }} aria-hidden />
+          {title}
+        </CardTitle>
+        <Answer>{sub}</Answer>
+      </div>
+      {tag}
+    </div>
+  )
+}
+
+function TeamTable({ team, days, swatch }: { team: TripsLetterTeam; days: DayWindow; swatch: string }) {
+  const { rows, hidden, showAll, setShowAll } = useActiveSplit(team.members, days)
   const totalPace = team.members.reduce((s, m) => s + m.pace[days], 0)
   const totalSP = team.members.reduce((s, m) => s + m.sp[days], 0)
   const totalTix = team.members.reduce((s, m) => s + m.tickets[days], 0)
-  const totalAvg60Daily = team.members.reduce((s, m) => s + m.avg60DailyPace, 0)
-  const totalDelta = computeDelta(totalPace, totalAvg60Daily, days)
-  const isTBD = team.members.length === 1 && team.members[0].name === "TBD"
+  const totalDelta = computeDelta(totalPace, team.members.reduce((s, m) => s + m.avg60DailyPace, 0), days)
 
   return (
-    <Card className={cn("py-0 px-0 gap-0 overflow-hidden border-l-3", metricBorderColors[team.key])}>
-      {/* Header */}
-      <div className="flex items-center gap-2 px-3 py-2 bg-muted/30 border-b border-border">
-        <span className={cn("flex items-center justify-center size-5 rounded text-[9px] font-bold", metricColors[team.key])}>
-          <Icon className="size-3" />
-        </span>
-        <span className="text-[11px] font-semibold text-foreground">{team.label}</span>
-        <span className="text-[9px] text-muted-foreground ml-auto">{team.fullLabel}</span>
-        {isTBD && (
-          <Badge className="bg-muted text-muted-foreground text-[8px] px-1.5 py-0">Details Coming</Badge>
-        )}
-      </div>
-
-      {/* Table */}
-      <div className="overflow-x-auto">
-        <table className="w-full">
+    <Card label={team.label}>
+      <TableHead swatch={swatch} title={team.label.replace(" - ", " · ")} sub={team.fullLabel} />
+      {rows.length === 0 ? (
+        <p className="mt-4 text-sm text-muted-foreground">Nobody logged work in the last {days} days.</p>
+      ) : (
+        <table className="mt-3 w-full">
           <thead>
-            <tr className="border-b border-border bg-muted/15">
-              <th className="px-3 py-1.5 text-left text-[9px] font-semibold text-muted-foreground uppercase tracking-wider">Member</th>
-              <th className="px-2 py-1.5 text-right text-[9px] font-semibold text-muted-foreground uppercase tracking-wider">Pace</th>
-              <th className="px-2 py-1.5 text-right text-[9px] font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap">vs 60d Avg</th>
-              <th className="px-2 py-1.5 text-right text-[9px] font-semibold text-muted-foreground uppercase tracking-wider">SP</th>
-              <th className="px-3 py-1.5 text-right text-[9px] font-semibold text-muted-foreground uppercase tracking-wider">Tickets</th>
+            <tr className="border-b border-border text-right">
+              <th className={cn(th, "pl-0 text-left")}>Member</th>
+              <th className={th}>Pace</th>
+              <th className={th}>vs 60d</th>
+              <th className={th}>SP</th>
+              <th className={cn(th, "pr-0")}>Tickets</th>
             </tr>
           </thead>
           <tbody>
-            {team.members.map((m, idx) => {
-              const delta = computeDelta(m.pace[days], m.avg60DailyPace, days)
-              return (
-                <tr key={m.name} className={cn(idx < team.members.length - 1 && "border-b border-border/50")}>
-                  <td className="px-3 py-1.5 text-[10px] font-medium text-foreground">{m.name}</td>
-                  <td className="px-2 py-1.5 text-right text-[10px] tabular-nums font-semibold text-foreground">
-                    {m.pace[days].toFixed(1)}
-                  </td>
-                  <td className="px-2 py-1.5 text-right">
-                    <DeltaBadge delta={delta} />
-                  </td>
-                  <td className="px-2 py-1.5 text-right text-[10px] tabular-nums text-muted-foreground">
-                    {m.sp[days]}
-                  </td>
-                  <td className="px-3 py-1.5 text-right text-[10px] tabular-nums text-muted-foreground">
-                    {m.tickets[days]}
-                  </td>
-                </tr>
-              )
-            })}
+            {rows.map((m) => (
+              <tr key={m.name} className="border-b border-border/60 text-right last:border-0">
+                <td className={cn(td, "pl-0 text-left font-medium")}>{m.name}</td>
+                <td className={cn(td, "font-semibold")}>{m.pace[days].toFixed(1)}</td>
+                <td className={td}>
+                  <Delta delta={computeDelta(m.pace[days], m.avg60DailyPace, days)} />
+                </td>
+                <td className={cn(td, "text-muted-foreground")}>{m.sp[days]}</td>
+                <td className={cn(td, "pr-0 text-muted-foreground")}>{m.tickets[days]}</td>
+              </tr>
+            ))}
           </tbody>
           <tfoot>
-            <tr className="border-t border-border bg-muted/25">
-              <td className="px-3 py-1.5 text-[10px] font-bold text-foreground">Total</td>
-              <td className="px-2 py-1.5 text-right text-[10px] font-bold tabular-nums text-foreground">
-                {totalPace.toFixed(1)}
+            <tr className="border-t border-border text-right font-semibold">
+              <td className={cn(td, "pl-0 text-left")}>Total</td>
+              <td className={td}>{totalPace.toFixed(1)}</td>
+              <td className={td}>
+                <Delta delta={totalDelta} />
               </td>
-              <td className="px-2 py-1.5 text-right">
-                <DeltaBadge delta={totalDelta} />
-              </td>
-              <td className="px-2 py-1.5 text-right text-[10px] font-bold tabular-nums text-foreground">
-                {totalSP}
-              </td>
-              <td className="px-3 py-1.5 text-right text-[10px] font-bold tabular-nums text-foreground">
-                {totalTix}
-              </td>
+              <td className={td}>{totalSP}</td>
+              <td className={cn(td, "pr-0")}>{totalTix}</td>
             </tr>
           </tfoot>
         </table>
-      </div>
+      )}
+      <MoreToggle hidden={hidden} showAll={showAll} onToggle={() => setShowAll(!showAll)} />
     </Card>
   )
 }
 
-// ========================================
-// Dev Team Pace Table (with 2025 baseline + 60d avg)
-// ========================================
-
-function DevPaceTable({ devMembers, days }: { devMembers: DevMemberPace[]; days: DayWindow }) {
+function DevTable({ devMembers, days }: { devMembers: DevMemberPace[]; days: DayWindow }) {
+  const { rows, hidden, showAll, setShowAll } = useActiveSplit(devMembers, days)
+  const perMemberBaseline = (DEV_2025_MONTHLY_BASELINE / 30) * days
   const totalPace = devMembers.reduce((s, m) => s + m.pace[days], 0)
   const totalSP = devMembers.reduce((s, m) => s + m.sp[days], 0)
   const totalTix = devMembers.reduce((s, m) => s + m.tickets[days], 0)
-  const totalAvg60Daily = devMembers.reduce((s, m) => s + m.avg60DailyPace, 0)
-  const totalDelta = computeDelta(totalPace, totalAvg60Daily, days)
-
-  const perMemberBaseline = (DEV_2025_MONTHLY_BASELINE / 30) * days
+  const totalDelta = computeDelta(totalPace, devMembers.reduce((s, m) => s + m.avg60DailyPace, 0), days)
+  const totalMultiple = totalPace / (perMemberBaseline * devMembers.length)
 
   return (
-    <Card className="py-0 px-0 gap-0 overflow-hidden border-l-3 border-l-chart-2">
-      {/* Header */}
-      <div className="flex items-center gap-2 px-3 py-2 bg-chart-2/5 border-b border-border">
-        <span className="flex items-center justify-center size-5 rounded bg-chart-2 text-card text-[9px] font-bold">
-          <Activity className="size-3" />
-        </span>
-        <span className="text-[11px] font-semibold text-foreground">Software Dev Pace</span>
-        <span className="text-[9px] text-muted-foreground ml-auto">
-          2025 Baseline: {DEV_2025_MONTHLY_BASELINE} SP/mo per dev
-        </span>
-      </div>
-
-      {/* Table */}
-      <div className="overflow-x-auto">
-        <table className="w-full">
-          <thead>
-            <tr className="border-b border-border bg-muted/15">
-              <th className="px-3 py-1.5 text-left text-[9px] font-semibold text-muted-foreground uppercase tracking-wider">Developer</th>
-              <th className="px-2 py-1.5 text-right text-[9px] font-semibold text-muted-foreground uppercase tracking-wider">Pace</th>
-              <th className="px-2 py-1.5 text-right text-[9px] font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap">vs 60d Avg</th>
-              <th className="px-2 py-1.5 text-right text-[9px] font-semibold text-muted-foreground uppercase tracking-wider">SP</th>
-              <th className="px-2 py-1.5 text-right text-[9px] font-semibold text-muted-foreground uppercase tracking-wider">Tickets</th>
-              <th className="px-3 py-1.5 text-right text-[9px] font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap">x 2025</th>
-            </tr>
-          </thead>
-          <tbody>
-            {devMembers.map((m, idx) => {
-              const multiple = m.pace[days] / perMemberBaseline
-              const delta = computeDelta(m.pace[days], m.avg60DailyPace, days)
-              return (
-                <tr key={m.name} className={cn(idx < devMembers.length - 1 && "border-b border-border/50")}>
-                  <td className="px-3 py-1.5 text-[10px] font-medium text-foreground">{m.name}</td>
-                  <td className="px-2 py-1.5 text-right text-[10px] tabular-nums font-semibold text-foreground">
-                    {m.pace[days].toFixed(1)}
-                  </td>
-                  <td className="px-2 py-1.5 text-right">
-                    <DeltaBadge delta={delta} />
-                  </td>
-                  <td className="px-2 py-1.5 text-right text-[10px] tabular-nums text-muted-foreground">
-                    {m.sp[days]}
-                  </td>
-                  <td className="px-2 py-1.5 text-right text-[10px] tabular-nums text-muted-foreground">
-                    {m.tickets[days]}
-                  </td>
-                  <td className="px-3 py-1.5 text-right">
-                    <Badge
-                      className={cn(
-                        "text-[9px] px-1.5 py-0",
-                        multiple >= 1 ? "bg-chart-2/15 text-chart-2" : "bg-destructive/15 text-destructive"
-                      )}
-                    >
-                      {multiple.toFixed(2)}x
-                    </Badge>
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-          <tfoot>
-            <tr className="border-t border-border bg-chart-2/5">
-              <td className="px-3 py-1.5 text-[10px] font-bold text-foreground">Total</td>
-              <td className="px-2 py-1.5 text-right text-[10px] font-bold tabular-nums text-foreground">
-                {totalPace.toFixed(1)}
-              </td>
-              <td className="px-2 py-1.5 text-right">
-                <DeltaBadge delta={totalDelta} />
-              </td>
-              <td className="px-2 py-1.5 text-right text-[10px] font-bold tabular-nums text-foreground">
-                {totalSP}
-              </td>
-              <td className="px-2 py-1.5 text-right text-[10px] font-bold tabular-nums text-foreground">
-                {totalTix}
-              </td>
-              <td className="px-3 py-1.5 text-right">
-                <DevBaselineBadge pace={totalPace} days={days} members={devMembers.length} />
-              </td>
-            </tr>
-          </tfoot>
-        </table>
-      </div>
+    <Card label="Software dev pace">
+      <TableHead
+        swatch={letterSwatch.Dev}
+        title="Software dev"
+        sub={`2025 baseline: ${DEV_2025_MONTHLY_BASELINE} SP a month per developer`}
+        tag={<SampleTag />}
+      />
+      <table className="mt-3 w-full">
+        <thead>
+          <tr className="border-b border-border text-right">
+            <th className={cn(th, "pl-0 text-left")}>Developer</th>
+            <th className={th}>Pace</th>
+            <th className={th}>vs 60d</th>
+            <th className={th}>SP</th>
+            <th className={th}>Tickets</th>
+            <th className={cn(th, "pr-0")}>× 2025</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((m) => {
+            const multiple = m.pace[days] / perMemberBaseline
+            return (
+              <tr key={m.name} className="border-b border-border/60 text-right last:border-0">
+                <td className={cn(td, "pl-0 text-left font-medium")}>{m.name}</td>
+                <td className={cn(td, "font-semibold")}>{m.pace[days].toFixed(1)}</td>
+                <td className={td}>
+                  <Delta delta={computeDelta(m.pace[days], m.avg60DailyPace, days)} />
+                </td>
+                <td className={cn(td, "text-muted-foreground")}>{m.sp[days]}</td>
+                <td className={cn(td, "text-muted-foreground")}>{m.tickets[days]}</td>
+                <td className={cn(td, "pr-0", multiple >= 1 ? "text-good" : "text-bad")}>{multiple.toFixed(2)}×</td>
+              </tr>
+            )
+          })}
+        </tbody>
+        <tfoot>
+          <tr className="border-t border-border text-right font-semibold">
+            <td className={cn(td, "pl-0 text-left")}>Total</td>
+            <td className={td}>{totalPace.toFixed(1)}</td>
+            <td className={td}>
+              <Delta delta={totalDelta} />
+            </td>
+            <td className={td}>{totalSP}</td>
+            <td className={td}>{totalTix}</td>
+            <td className={cn(td, "pr-0", totalMultiple >= 1 ? "text-good" : "text-bad")}>{totalMultiple.toFixed(2)}×</td>
+          </tr>
+        </tfoot>
+      </table>
+      <MoreToggle hidden={hidden} showAll={showAll} onToggle={() => setShowAll(!showAll)} />
     </Card>
   )
 }
