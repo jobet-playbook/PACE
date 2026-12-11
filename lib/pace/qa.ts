@@ -11,6 +11,27 @@ const n = (v: unknown): number => (v === null || v === undefined || v === "" ? 0
 const nn = (v: unknown): number | null => (v === null || v === undefined || v === "" ? null : Number(v))
 const s = (v: unknown): string | null => (v === null || v === undefined ? null : String(v))
 
+const HOUR = 3_600_000
+const DAY = 86_400_000
+
+/**
+ * End of a rolling window: `now` rounded up to the next whole hour. Passing
+ * this (and starts from daysBefore) keeps the rpc cache keys identical for an
+ * hour; rounding up, not down, so nothing that already happened is left out.
+ */
+export function windowEnd(now: Date): Date {
+  return new Date(Math.ceil(now.getTime() / HOUR) * HOUR)
+}
+
+/**
+ * Start of a rolling window that ends at `end` (from windowEnd): `days` before
+ * the hour `end` was rounded up from, so the window still covers the full last
+ * `days` days and is at most an hour longer, never shorter at the old edge.
+ */
+export function daysBefore(end: Date, days: number): string {
+  return new Date(end.getTime() - HOUR - days * DAY).toISOString()
+}
+
 export type Project = "PBSCR" | "APP"
 export type Grain = "day" | "week" | "month"
 export type Range = "1m" | "3m" | "1y"
@@ -329,10 +350,10 @@ export async function getTimeToDone(by: SplitBy, start: string, project?: Projec
  * 7, 14 and 30 days, plus the 60-day average daily pace.
  */
 export async function getTripsTesters(now = new Date()) {
-  const ago = (d: number) => new Date(now.getTime() - d * 86_400_000).toISOString()
-  const end = now.toISOString()
+  const endAt = windowEnd(now)
+  const end = endAt.toISOString()
   const [w7, w14, w30, w60] = await Promise.all(
-    [7, 14, 30, 60].map((d) => getTesterPasses(ago(d), end)),
+    [7, 14, 30, 60].map((d) => getTesterPasses(daysBefore(endAt, d), end)),
   )
   const ids = Array.from(new Set([...w7, ...w14, ...w30].map((r) => r.key)))
   const by = (rows: PassShare[], id: string) => rows.find((r) => r.key === id)

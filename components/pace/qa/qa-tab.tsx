@@ -2,7 +2,7 @@
  * QA tab (server component). Every number comes from the migration-010
  * functions through lib/pace/qa.ts; nothing here talks to Jira.
  */
-import type { ReactNode } from "react"
+import { Suspense, type ReactNode } from "react"
 import {
   getBacklog,
   getLeaderboard,
@@ -14,10 +14,13 @@ import {
   getTrend,
   getWip,
   getWipByEpic,
+  daysBefore,
+  windowEnd,
   type LeaderRow,
 } from "@/lib/pace/qa"
 import { dataSourceKind } from "@/lib/pace/source"
 import { cn } from "@/lib/utils"
+import { CardSkeleton, SnapshotSkeleton } from "../skeletons"
 import { Card, Empty, Segmented, Strong, Answer, CardTitle, TextLink, fmt } from "../ui"
 import { BacklogCard, BigTicketsCard, StuckEpicsCard, TimeToDoneCard } from "./deeper-views"
 import { IssuesView, filterIssues, type NameMap } from "./issues-view"
@@ -25,7 +28,6 @@ import { MemberNotFound, TesterDetail, TesterPicker } from "./individual-view"
 import { parseQaParams, qaHref, type QaParams, type QaView } from "./params"
 import { LeaderboardSection, SnapshotSection, TrendSection, teamLabel } from "./team-view"
 
-const DAY = 86_400_000
 
 function Dropdown({ label, current, items }: { label: string; current: string; items: { label: string; href: string; on: boolean }[] }) {
   return (
@@ -72,35 +74,82 @@ function ErrorCard({ error }: { error: unknown }) {
   )
 }
 
+// The Team view's sections stream in separately: leaderboard and the fast
+// deeper views render first; the snapshot tiles, trend chart and time-to-done
+// card (the slowest functions) each wait in their own boundary. Each boundary
+// is keyed on the params its data depends on, so changing one of them shows
+// that section's skeleton instead of leaving stale numbers on screen.
+
+async function SnapshotBlock({ p }: { p: QaParams }) {
+  let data: Awaited<ReturnType<typeof getSnapshot>>[]
+  try {
+    data = await Promise.all([
+      getSnapshot("w7", p.project),
+      getSnapshot("prior_w7", p.project),
+      getSnapshot("w28", p.project),
+      getSnapshot("prior_w28", p.project),
+    ])
+  } catch (error) {
+    console.error("[qa-tab] snapshot", error)
+    return <ErrorCard error={error} />
+  }
+  const [w7, prior7, w28, prior28] = data
+  return <SnapshotSection w7={w7} prior7={prior7} w28={w28} prior28={prior28} p={p} />
+}
+
+async function TrendBlock({ p }: { p: QaParams }) {
+  let trend: Awaited<ReturnType<typeof getTrend>>
+  try {
+    trend = await getTrend(p.grain, p.range, p.project)
+  } catch (error) {
+    console.error("[qa-tab] trend", error)
+    return <ErrorCard error={error} />
+  }
+  return <TrendSection trend={trend} p={p} />
+}
+
+async function TimeToDoneBlock({ p, since }: { p: QaParams; since: string }) {
+  let rows: Awaited<ReturnType<typeof getTimeToDone>>
+  try {
+    rows = await getTimeToDone(p.split, since, p.project)
+  } catch (error) {
+    console.error("[qa-tab] time to done", error)
+    return <ErrorCard error={error} />
+  }
+  return <TimeToDoneCard rows={rows} p={p} sinceLabel="last 6 months" />
+}
+
 async function TeamView({ p, now }: { p: QaParams; now: Date }) {
-  const iso = (d: Date) => d.toISOString()
-  const ago = (days: number) => iso(new Date(now.getTime() - days * DAY))
-  const since = ago(182)
-  const [w7, prior7, w28, prior28, trend, leaders, wip, backlog, epics, teams, testers, ttd] = await Promise.all([
-    getSnapshot("w7", p.project),
-    getSnapshot("prior_w7", p.project),
-    getSnapshot("w28", p.project),
-    getSnapshot("prior_w28", p.project),
-    getTrend(p.grain, p.range, p.project),
+  // Rounded to the hour so the cached rpc keys repeat (lib/pace/source.ts).
+  const endAt = windowEnd(now)
+  const end = endAt.toISOString()
+  const since = daysBefore(endAt, 182)
+  const [leaders, wip, backlog, epics, teams, testers] = await Promise.all([
     getLeaderboard(p.lb, p.project),
     getWip(p.project),
     getBacklog(since.slice(0, 10), p.project),
     getWipByEpic(p.project),
-    getTeamPasses(ago(90), iso(now), p.project),
-    getTesterPasses(ago(90), iso(now), p.project),
-    getTimeToDone(p.split, since, p.project),
+    getTeamPasses(daysBefore(endAt, 90), end, p.project),
+    getTesterPasses(daysBefore(endAt, 90), end, p.project),
   ])
+  const proj = p.project ?? "all"
   return (
     <div className="flex flex-col gap-4">
-      <SnapshotSection w7={w7} prior7={prior7} w28={w28} prior28={prior28} p={p} />
-      <TrendSection trend={trend} p={p} />
+      <Suspense key={`snapshot|${proj}`} fallback={<SnapshotSkeleton />}>
+        <SnapshotBlock p={p} />
+      </Suspense>
+      <Suspense key={`trend|${proj}|${p.grain}|${p.range}`} fallback={<CardSkeleton label="Trend" bodyClassName="h-64" />}>
+        <TrendBlock p={p} />
+      </Suspense>
       <LeaderboardSection rows={leaders} p={p} />
       <h2 className="mt-4 text-[13px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">Deeper views</h2>
       <div className="grid gap-4 lg:grid-cols-2">
         <BacklogCard points={backlog} wip={wip} p={p} />
         <BigTicketsCard teams={teams} testers={testers} windowLabel="last 90 days" />
         <StuckEpicsCard epics={epics} p={p} />
-        <TimeToDoneCard rows={ttd} p={p} sinceLabel="last 6 months" />
+        <Suspense key={`ttd|${proj}|${p.split}`} fallback={<CardSkeleton label="Time to done" />}>
+          <TimeToDoneBlock p={p} since={since} />
+        </Suspense>
       </div>
     </div>
   )
