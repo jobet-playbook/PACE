@@ -180,7 +180,7 @@ function KDSubtab({ category, docs, editLog }: KDSubtabProps) {
           {/* New Doc Form */}
           {isAddingNew && (
             <Card className="p-3 gap-2 border-primary/50 bg-primary/5">
-              <p className="text-[13px] font-semibold uppercase text-primary tracking-wide">
+              <p className="text-[13px] font-semibold text-primary">
                 New Knowledge Doc
               </p>
               <Input

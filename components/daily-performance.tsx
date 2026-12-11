@@ -24,11 +24,9 @@ export function TeamDailyPerformance({ teamData, members, title }: TeamDailyPerf
   const [showIdle, setShowIdle] = useState(false)
 
   const getSortedMembers = () => {
-    return [...members].sort((a, b) => {
-      if (lbPeriod === "daily") return b.today.sp - a.today.sp
-      if (lbPeriod === "weekly") return b.weekly.sp - a.weekly.sp
-      return b.monthly.sp - a.monthly.sp
-    })
+    const pick = (m: TeamMemberPerformance) =>
+      lbPeriod === "daily" ? m.today : lbPeriod === "weekly" ? m.weekly : m.monthly
+    return [...members].sort((a, b) => pick(b).sp - pick(a).sp || pick(b).tickets - pick(a).tickets)
   }
 
   const sorted = getSortedMembers()
@@ -127,8 +125,8 @@ export function TeamDailyPerformance({ teamData, members, title }: TeamDailyPerf
                   <span className="text-[13px] font-semibold text-foreground">{member.name}</span>
                 </div>
                 <div className="flex items-center gap-4">
-                  <span className="text-xs tabular-nums text-muted-foreground">{d.tickets} Tix</span>
-                  <span className="text-xs font-bold tabular-nums text-foreground">{d.sp} SP</span>
+                  <span className="text-[13px] tabular-nums text-muted-foreground">{d.tickets} Tix</span>
+                  <span className="text-[13px] font-bold tabular-nums text-foreground">{d.sp} SP</span>
                   <div className="flex items-center gap-2 text-[13px]">
                     <span className="text-chart-2">FP: {d.firstPass}</span>
                     <span className="text-primary">RP: {d.repeatPass}</span>
@@ -237,14 +235,14 @@ export function IndividualPerformance({ members, todayDate, filterMember }: Indi
 
           {/* Daily Rhythm */}
           <div className="rounded-md border-l-2 border-primary bg-muted/30 px-3 py-2">
-            <p className="text-[13px] font-semibold uppercase text-muted-foreground">Daily Rhythm</p>
+            <p className="text-[13px] font-semibold text-muted-foreground">Daily Rhythm</p>
             <p className="text-xs text-foreground leading-relaxed">{member.dailyRhythm}</p>
           </div>
 
           {/* Activities */}
           {member.activities.length > 0 && (
             <div className="flex flex-col gap-2">
-              <p className="text-[13px] font-semibold uppercase text-muted-foreground">
+              <p className="text-[13px] font-semibold text-muted-foreground">
                 {"Activity: "}{todayDate}
               </p>
               {member.activities.map((activity, idx) => (

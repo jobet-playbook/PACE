@@ -105,7 +105,7 @@ export function TripsSummary({ testingMembers, crMembers, docMembers, supportMem
   )
   const devTotal = devTeamMembers.reduce((s, m) => s + m.pace[days], 0)
   const devDelta = computeDelta(devTotal, devTeamMembers.reduce((s, m) => s + m.avg60DailyPace, 0), days)
-  const devMultiple = devTotal / ((DEV_2025_MONTHLY_BASELINE / 30) * days * devTeamMembers.length)
+  const devMultiple = devTeamMembers.length ? devTotal / ((DEV_2025_MONTHLY_BASELINE / 30) * days * devTeamMembers.length) : 0
 
   return (
     <div className="flex flex-col gap-5">
@@ -179,9 +179,9 @@ export function TripsSummary({ testingMembers, crMembers, docMembers, supportMem
         {letterTotals
           .filter((lt) => !lt.tbd)
           .map((lt) => (
-            <TeamTable key={lt.team.key} team={lt.team} days={days} swatch={letterSwatch[lt.team.key]} />
+            <TeamTable key={`${lt.team.key}-${days}`} team={lt.team} days={days} swatch={letterSwatch[lt.team.key]} />
           ))}
-        <DevTable devMembers={devTeamMembers} days={days} />
+        <DevTable key={`dev-${days}`} devMembers={devTeamMembers} days={days} />
       </div>
     </div>
   )
@@ -245,6 +245,7 @@ function useActiveSplit<T extends { name: string; pace: Record<number, number>; 
   const sorted = [...members].sort((a, b) => b.pace[days] - a.pace[days])
   const active = sorted.filter((m) => m.pace[days] > 0 || m.sp[days] > 0 || m.tickets[days] > 0)
   const hidden = sorted.length - Math.min(active.length, TOP_ROWS)
+  // hidden counts against the collapsed view, so it stays stable while expanded
   return { rows: showAll ? sorted : active.slice(0, TOP_ROWS), hidden, showAll, setShowAll }
 }
 
@@ -252,7 +253,7 @@ function useActiveSplit<T extends { name: string; pace: Record<number, number>; 
 const TOP_ROWS = 8
 
 function MoreToggle({ hidden, showAll, onToggle }: { hidden: number; showAll: boolean; onToggle: () => void }) {
-  if (hidden === 0 && !showAll) return null
+  if (hidden === 0) return null
   return (
     <button type="button" onClick={onToggle} className="mt-2 min-h-9 text-[13px] text-link hover:underline">
       {showAll ? "Show top people only" : `Show ${hidden} more`}
@@ -313,7 +314,7 @@ function TeamTable({ team, days, swatch }: { team: TripsLetterTeam; days: DayWin
           </tbody>
           <tfoot>
             <tr className="border-t border-border text-right font-semibold">
-              <td className={cn(td, "pl-0 text-left")}>Total</td>
+              <td className={cn(td, "pl-0 text-left")}>Team total</td>
               <td className={td}>{totalPace.toFixed(1)}</td>
               <td className={td}>
                 <Delta delta={totalDelta} />
@@ -336,7 +337,7 @@ function DevTable({ devMembers, days }: { devMembers: DevMemberPace[]; days: Day
   const totalSP = devMembers.reduce((s, m) => s + m.sp[days], 0)
   const totalTix = devMembers.reduce((s, m) => s + m.tickets[days], 0)
   const totalDelta = computeDelta(totalPace, devMembers.reduce((s, m) => s + m.avg60DailyPace, 0), days)
-  const totalMultiple = totalPace / (perMemberBaseline * devMembers.length)
+  const totalMultiple = devMembers.length ? totalPace / (perMemberBaseline * devMembers.length) : 0
 
   return (
     <Card label="Software dev pace">
@@ -346,6 +347,9 @@ function DevTable({ devMembers, days }: { devMembers: DevMemberPace[]; days: Day
         sub={`2025 baseline: ${DEV_2025_MONTHLY_BASELINE} SP a month per developer`}
         tag={<SampleTag />}
       />
+      {rows.length === 0 ? (
+        <p className="mt-4 text-sm text-muted-foreground">Nobody logged work in the last {days} days.</p>
+      ) : (
       <table className="mt-3 w-full">
         <thead>
           <tr className="border-b border-border text-right">
@@ -376,7 +380,7 @@ function DevTable({ devMembers, days }: { devMembers: DevMemberPace[]; days: Day
         </tbody>
         <tfoot>
           <tr className="border-t border-border text-right font-semibold">
-            <td className={cn(td, "pl-0 text-left")}>Total</td>
+            <td className={cn(td, "pl-0 text-left")}>Team total</td>
             <td className={td}>{totalPace.toFixed(1)}</td>
             <td className={td}>
               <Delta delta={totalDelta} />
@@ -387,6 +391,7 @@ function DevTable({ devMembers, days }: { devMembers: DevMemberPace[]; days: Day
           </tr>
         </tfoot>
       </table>
+      )}
       <MoreToggle hidden={hidden} showAll={showAll} onToggle={() => setShowAll(!showAll)} />
     </Card>
   )
