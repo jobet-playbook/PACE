@@ -5,17 +5,6 @@
 export type TimeWindow = "daily" | "weekly" | "monthly"
 export type DateRange = "1m" | "3m" | "1y"
 
-export interface ChartDataPoint {
-  date: string
-  label: string
-  spThroughput: number
-  pace: number
-  cycleTime: number
-  volume: number
-  returnRate: number
-  [key: string]: string | number
-}
-
 // Seeded pseudo-random for reproducible data
 function seededRandom(seed: number) {
   let s = seed
@@ -44,25 +33,6 @@ function getWeekNumber(d: Date): number {
   return Math.ceil((diff / 86400000 + start.getDay() + 1) / 7)
 }
 
-// Base values for each dashboard type
-const baseValues: Record<string, { spThroughput: number; pace: number; cycleTime: number; volume: number; returnRate: number }> = {
-  qa: { spThroughput: 19, pace: 9.6, cycleTime: 6.5, volume: 5.4, returnRate: 37 },
-  documentation: { spThroughput: 12.7, pace: 6.5, cycleTime: 4.5, volume: 3.1, returnRate: 30 },
-  "code-review": { spThroughput: 15.4, pace: 7.8, cycleTime: 3.3, volume: 4.1, returnRate: 24 },
-}
-
-// Per-member multipliers (relative to team base)
-const memberMultipliers: Record<string, number> = {
-  "Clive Nys": 1.15,
-  "Jordan Beebe": 0.85,
-  "Mike Del Signore": 0.70,
-  "Joey Stapleton": 0.95,
-  "Davi Chaves": 1.05,
-  "charlson": 0.55,
-  "Corbin Schmeil": 0.65,
-  "Sushanth Suresh Kumar": 0.60,
-}
-
 function getIntervals(range: DateRange, window: TimeWindow): { dates: Date[]; labeler: (d: Date) => string } {
   const end = new Date(2026, 1, 23) // Feb 23, 2026
   const dates: Date[] = []
@@ -89,48 +59,6 @@ function getIntervals(range: DateRange, window: TimeWindow): { dates: Date[]; la
 
   const labeler = window === "daily" ? formatDate : window === "weekly" ? formatWeek : formatMonth
   return { dates, labeler }
-}
-
-export function generateChartData(
-  dashboardType: string,
-  range: DateRange,
-  window: TimeWindow,
-  memberFilter: string
-): ChartDataPoint[] {
-  const base = baseValues[dashboardType] ?? baseValues.qa
-  const { dates, labeler } = getIntervals(range, window)
-  const mult = memberFilter !== "all" ? (memberMultipliers[memberFilter] ?? 0.75) : 1
-
-  // Scale up aggregation for weekly/monthly
-  const aggScale = window === "daily" ? 1 : window === "weekly" ? 5 : 22
-
-  const rand = seededRandom(
-    dashboardType.length * 1000 +
-    (memberFilter === "all" ? 999 : memberFilter.length * 31) +
-    (range === "1m" ? 1 : range === "3m" ? 2 : 3)
-  )
-
-  return dates.map((d, idx) => {
-    // Add a slight upward trend over time + noise
-    const trendFactor = 1 + (idx / dates.length) * 0.15
-    const noise = () => 0.75 + rand() * 0.5
-
-    const spThroughput = Math.round(base.spThroughput * mult * aggScale * trendFactor * noise())
-    const pace = Math.round(base.pace * mult * aggScale * trendFactor * noise() * 10) / 10
-    const cycleTime = Math.round(base.cycleTime * (1 - (idx / dates.length) * 0.08) * noise() * 10) / 10
-    const volume = Math.round(base.volume * mult * aggScale * trendFactor * noise())
-    const returnRate = Math.round(base.returnRate * noise())
-
-    return {
-      date: d.toISOString(),
-      label: labeler(d),
-      spThroughput,
-      pace,
-      cycleTime,
-      volume,
-      returnRate,
-    }
-  })
 }
 
 // TRIPS-level chart data: each series is a TRIPS letter

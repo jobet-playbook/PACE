@@ -1,6 +1,6 @@
 /**
  * Development-only PGlite database for PACE_DATA_SOURCE=fixture|fixture-roster|empty.
- * Builds migrations 009 + 010 in memory (same harness as database/tests) and,
+ * Builds migrations 009 + 010 + 012 in memory (same harness as database/tests) and,
  * for the fixture modes, loads lib/pace/dev-seed.ts. One instance per mode,
  * kept on globalThis so hot reloads don't rebuild it.
  */
@@ -40,6 +40,7 @@ async function build(mode: Mode): Promise<PGlite> {
   `)
   await db.exec(readFileSync(join(dir, "009_raw_jira_schema.sql"), "utf8"))
   await db.exec(readFileSync(join(dir, "010_pace_metric_views.sql"), "utf8"))
+  await db.exec(readFileSync(join(dir, "012_stage_trends.sql"), "utf8"))
   if (mode !== "empty") await db.exec(devSeedSql(new Date(), { roster: mode === "fixture-roster" }))
   return db
 }

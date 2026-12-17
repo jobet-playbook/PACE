@@ -10,12 +10,13 @@ import { PaceLineChart } from "@/components/pace-line-chart"
 import { AIInsights } from "@/components/ai-insights"
 import { EscapedBugsTable } from "@/components/escaped-bugs"
 import type { SnapshotMetrics, Ticket, TeamMemberPerformance, AIInsight, EscapedBug } from "@/lib/dashboard-data"
+import type { TrendKind } from "@/lib/pace/trends"
 import { Users, User, AlertCircle, Sparkles, ShieldAlert } from "lucide-react"
 import { PageHeader, Kpi, Strong, Empty } from "@/components/pace/ui"
 
 interface PaceDashboardTabProps {
   label: string
-  dashboardType: string
+  dashboardType: TrendKind
   metrics: SnapshotMetrics
   criticalTickets: Ticket[]
   agingTickets: Ticket[]
@@ -283,7 +284,7 @@ export function PaceDashboardTab({
             </div>
 
             {/* Trend Chart */}
-            <PaceLineChart dashboardType={dashboardType} allMembers={allMembers} />
+            <PaceLineChart kind={dashboardType} />
 
             {/* Team Daily Performance + Leaderboard */}
             <TeamDailyPerformance

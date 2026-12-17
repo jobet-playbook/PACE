@@ -6,7 +6,7 @@
  *
  * Local development can set PACE_DATA_SOURCE (ignored when NODE_ENV is
  * production) to run the same functions in an in-memory PGlite database built
- * from migrations 009 + 010:
+ * from migrations 009 + 010 + 012:
  *   fixture         seeded with lib/pace/dev-seed.ts, roster empty (like prod today)
  *   fixture-roster  same, plus a pace_people roster (PH vs US teams)
  *   empty           no rows at all, to check the empty states

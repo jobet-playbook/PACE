@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { Card } from "@/components/ui/card"
 import { SampleTag } from "@/components/pace/ui"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -14,41 +14,92 @@ import {
   Legend,
   ResponsiveContainer,
 } from "recharts"
-import { generateChartData, generateTripsChartData, type DateRange, type TimeWindow } from "@/lib/chart-data"
+import { generateTripsChartData, type DateRange, type TimeWindow } from "@/lib/chart-data"
+import type { StagePoint, TrendKind } from "@/lib/pace/trends"
 import { Calendar, Clock } from "lucide-react"
 
 // ============================================================
-// Pace Tab Line Chart (QA / Docs / Code Review)
+// Pace Tab Line Chart (Code Review / PRD-Docs), read from Jira via
+// /api/stage-trend (migration 012). Team-wide: the functions have no
+// per-person split yet.
 // ============================================================
 
-const metricSeriesConfig = [
-  { key: "spThroughput", label: "SP Throughput", color: "var(--color-chart-1)" },
-  { key: "pace", label: "Pace", color: "var(--color-chart-2)" },
-  { key: "cycleTime", label: "Cycle Time", color: "var(--color-chart-3)" },
-  { key: "volume", label: "Volume", color: "var(--color-chart-4)" },
-  { key: "returnRate", label: "Return Rate %", color: "var(--color-chart-5)" },
-]
+type SeriesKey = "storyPoints" | "paceSp" | "medianCycleBd" | "tickets" | "returnRatePct"
 
-interface PaceLineChartProps {
-  dashboardType: string
-  allMembers: string[]
+const SERIES: Record<TrendKind, { key: SeriesKey; label: string; color: string }[]> = {
+  "code-review": [
+    { key: "storyPoints", label: "SP passed review", color: "var(--color-chart-1)" },
+    { key: "paceSp", label: "Pace (SP ÷ passes)", color: "var(--color-chart-2)" },
+    { key: "medianCycleBd", label: "Median days in review", color: "var(--color-chart-3)" },
+    { key: "tickets", label: "Tickets passed", color: "var(--color-chart-4)" },
+    { key: "returnRatePct", label: "Return rate %", color: "var(--color-chart-5)" },
+  ],
+  documentation: [
+    { key: "storyPoints", label: "SP ready for dev", color: "var(--color-chart-1)" },
+    { key: "tickets", label: "Tickets ready for dev", color: "var(--color-chart-4)" },
+  ],
 }
 
-export function PaceLineChart({ dashboardType, allMembers }: PaceLineChartProps) {
+const DESCRIPTION: Record<TrendKind, string> = {
+  "code-review":
+    "Moves out of Code Review, from Jira. A pass is any move out of review except back to In Progress (a return). Whole team.",
+  documentation: "Tickets reaching ready for dev for the first time, from Jira. Whole team.",
+}
+
+const GRAIN: Record<TimeWindow, "day" | "week" | "month"> = { daily: "day", weekly: "week", monthly: "month" }
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+function periodLabel(iso: string, window: TimeWindow): string {
+  const [y, m, d] = iso.slice(0, 10).split("-").map(Number)
+  if (window === "monthly") return `${MONTHS[m - 1]} '${String(y).slice(2)}`
+  const md = `${MONTHS[m - 1]} ${d}`
+  return window === "weekly" ? `wk of ${md}` : md
+}
+
+interface PaceLineChartProps {
+  kind: TrendKind
+}
+
+type State = { status: "loading" } | { status: "error" } | { status: "ok"; points: StagePoint[] }
+
+export function PaceLineChart({ kind }: PaceLineChartProps) {
   const [range, setRange] = useState<DateRange>("3m")
   const [window, setWindow] = useState<TimeWindow>("weekly")
-  const [member, setMember] = useState("all")
-  const [activeSeries, setActiveSeries] = useState<string[]>(["spThroughput", "pace"])
+  const series = SERIES[kind]
+  const [activeSeries, setActiveSeries] = useState<SeriesKey[]>(["storyPoints", "tickets"])
+  const [state, setState] = useState<State>({ status: "loading" })
+
+  useEffect(() => {
+    const ctrl = new AbortController()
+    setState({ status: "loading" })
+    fetch(`/api/stage-trend?kind=${kind}&grain=${GRAIN[window]}&range=${range}`, { signal: ctrl.signal })
+      .then(async (res) => {
+        if (!res.ok) throw new Error(String(res.status))
+        const body = (await res.json()) as { points: StagePoint[] }
+        setState({ status: "ok", points: body.points })
+      })
+      .catch((err: unknown) => {
+        if ((err as Error).name !== "AbortError") setState({ status: "error" })
+      })
+    return () => ctrl.abort()
+  }, [kind, window, range])
 
   const data = useMemo(
-    () => generateChartData(dashboardType, range, window, member),
-    [dashboardType, range, window, member]
+    () => (state.status === "ok" ? state.points.map((p) => ({ ...p, label: periodLabel(p.periodStart, window) })) : []),
+    [state, window],
   )
+  const empty = state.status === "ok" && data.every((p) => p.tickets === 0)
 
-  const toggleSeries = (key: string) => {
+  const toggleSeries = (key: SeriesKey) => {
     setActiveSeries(prev =>
       prev.includes(key) ? (prev.length > 1 ? prev.filter(k => k !== key) : prev) : [...prev, key]
     )
+  }
+
+  const changeRange = (v: DateRange) => {
+    setRange(v)
+    // Daily points over a year are not supported by the trend functions.
+    if (v === "1y" && window === "daily") setWindow("weekly")
   }
 
   return (
@@ -56,17 +107,14 @@ export function PaceLineChart({ dashboardType, allMembers }: PaceLineChartProps)
       {/* Chart Header + Filters */}
       <div className="flex flex-col gap-2 mb-3">
         <div>
-          <h2 className="m-0 flex items-center gap-2 text-base font-semibold tracking-[-0.01em]">
-            Trend
-            <SampleTag title="Generated numbers, not read from Jira yet" />
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">This chart is a placeholder until the trend is read from Jira.</p>
+          <h2 className="m-0 text-base font-semibold tracking-[-0.01em]">Trend</h2>
+          <p className="mt-1 text-sm text-muted-foreground">{DESCRIPTION[kind]}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-1.5">
             <Calendar className="size-3 text-muted-foreground" />
-            <Select value={range} onValueChange={(v) => setRange(v as DateRange)}>
-              <SelectTrigger className="h-7 w-[110px] text-[13px]">
+            <Select value={range} onValueChange={(v) => changeRange(v as DateRange)}>
+              <SelectTrigger className="h-7 w-[110px] text-[13px]" aria-label="Range">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -79,38 +127,29 @@ export function PaceLineChart({ dashboardType, allMembers }: PaceLineChartProps)
           <div className="flex items-center gap-1.5">
             <Clock className="size-3 text-muted-foreground" />
             <Select value={window} onValueChange={(v) => setWindow(v as TimeWindow)}>
-              <SelectTrigger className="h-7 w-[100px] text-[13px]">
+              <SelectTrigger className="h-7 w-[100px] text-[13px]" aria-label="Grouping">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="daily">Daily</SelectItem>
+                <SelectItem value="daily" disabled={range === "1y"}>Daily</SelectItem>
                 <SelectItem value="weekly">Weekly</SelectItem>
                 <SelectItem value="monthly">Monthly</SelectItem>
               </SelectContent>
             </Select>
           </div>
-          <Select value={member} onValueChange={setMember}>
-            <SelectTrigger className="h-7 w-[160px] text-[13px]">
-              <SelectValue placeholder="Team Member" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Members</SelectItem>
-              {allMembers.map(m => (
-                <SelectItem key={m} value={m}>{m}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
         </div>
 
         {/* Series Toggles */}
         <div className="flex flex-wrap gap-1.5">
-          {metricSeriesConfig.map(s => (
+          {series.map(s => (
             <button
               key={s.key}
+              type="button"
+              aria-pressed={activeSeries.includes(s.key)}
               onClick={() => toggleSeries(s.key)}
               className="flex items-center gap-1 rounded-md px-2 py-1 text-[13px] font-medium transition-colors"
               style={{
-                backgroundColor: activeSeries.includes(s.key) ? s.color + "22" : "var(--color-muted)",
+                backgroundColor: activeSeries.includes(s.key) ? `color-mix(in oklab, ${s.color} 13%, transparent)` : "var(--color-muted)",
                 color: activeSeries.includes(s.key) ? s.color : "var(--color-muted-foreground)",
                 border: `1px solid ${activeSeries.includes(s.key) ? s.color : "var(--color-border)"}`,
               }}
@@ -127,50 +166,63 @@ export function PaceLineChart({ dashboardType, allMembers }: PaceLineChartProps)
 
       {/* Chart */}
       <div className="h-[260px] w-full">
-        <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={data} margin={{ top: 4, right: 8, left: -12, bottom: 0 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
-            <XAxis
-              dataKey="label"
-              tick={{ fontSize: 9, fill: "var(--color-muted-foreground)" }}
-              tickLine={false}
-              axisLine={{ stroke: "var(--color-border)" }}
-              interval="preserveStartEnd"
-            />
-            <YAxis
-              tick={{ fontSize: 9, fill: "var(--color-muted-foreground)" }}
-              tickLine={false}
-              axisLine={false}
-            />
-            <Tooltip
-              contentStyle={{
-                fontSize: 11,
-                backgroundColor: "var(--color-card)",
-                borderColor: "var(--color-border)",
-                borderRadius: 6,
-              }}
-            />
-            <Legend
-              wrapperStyle={{ fontSize: 10 }}
-              iconType="plainline"
-              iconSize={12}
-            />
-            {metricSeriesConfig
-              .filter(s => activeSeries.includes(s.key))
-              .map(s => (
-                <Line
-                  key={s.key}
-                  type="monotone"
-                  dataKey={s.key}
-                  name={s.label}
-                  stroke={s.color}
-                  strokeWidth={2}
-                  dot={false}
-                  activeDot={{ r: 3 }}
-                />
-              ))}
-          </LineChart>
-        </ResponsiveContainer>
+        {state.status === "loading" ? (
+          <div className="flex h-full items-center justify-center text-sm text-muted-foreground">Loading trend…</div>
+        ) : state.status === "error" ? (
+          <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+            The trend did not load. Reload the page; if it stays empty, check the latest Jira ingest run.
+          </div>
+        ) : empty ? (
+          <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+            Nothing in this range yet.
+          </div>
+        ) : (
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart data={data} margin={{ top: 4, right: 8, left: -12, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
+              <XAxis
+                dataKey="label"
+                tick={{ fontSize: 11, fill: "var(--color-muted-foreground)" }}
+                tickLine={false}
+                axisLine={{ stroke: "var(--color-border)" }}
+                interval="preserveStartEnd"
+              />
+              <YAxis
+                tick={{ fontSize: 11, fill: "var(--color-muted-foreground)" }}
+                tickLine={false}
+                axisLine={false}
+              />
+              <Tooltip
+                contentStyle={{
+                  fontSize: 12,
+                  backgroundColor: "var(--color-card)",
+                  borderColor: "var(--color-border)",
+                  borderRadius: 6,
+                }}
+              />
+              <Legend
+                wrapperStyle={{ fontSize: 12 }}
+                iconType="plainline"
+                iconSize={12}
+              />
+              {series
+                .filter(s => activeSeries.includes(s.key))
+                .map(s => (
+                  <Line
+                    key={s.key}
+                    type="monotone"
+                    dataKey={s.key}
+                    name={s.label}
+                    stroke={s.color}
+                    strokeWidth={2}
+                    dot={false}
+                    activeDot={{ r: 3 }}
+                    connectNulls
+                  />
+                ))}
+            </LineChart>
+          </ResponsiveContainer>
+        )}
       </div>
     </Card>
   )
@@ -264,7 +316,7 @@ export function TripsLineChart() {
               onClick={() => toggleSeries(s.key)}
               className="flex min-h-8 items-center gap-1.5 rounded-2xl px-3 text-[13px] font-medium transition-colors"
               style={{
-                backgroundColor: activeSeries.includes(s.key) ? s.color + "22" : "var(--color-muted)",
+                backgroundColor: activeSeries.includes(s.key) ? `color-mix(in oklab, ${s.color} 13%, transparent)` : "var(--color-muted)",
                 color: activeSeries.includes(s.key) ? s.color : "var(--color-muted-foreground)",
                 border: `1px solid ${activeSeries.includes(s.key) ? s.color : "var(--color-border)"}`,
               }}
