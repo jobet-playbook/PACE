@@ -15,16 +15,22 @@ export interface StagePoint {
   tickets: number
   storyPoints: number
   unpointed: number
-  /** CR only: SP / (returns in the period + 1), per ticket. */
+  /** Docs only: how many of the tickets are stories. */
+  storyTickets: number | null
+  /** CR only: SP weighted by attempt (1.0 / 0.33 / 0.25 / 0), as in the PACE app. */
   paceSp: number | null
+  /** CR only: moves out of review that were passes. */
+  forwardEvents: number | null
+  /** CR only: moves out of review back to a dev status. */
+  returnEvents: number | null
   /** CR only: median business days in review before a pass. */
   medianCycleBd: number | null
   /** CR only: returns / (passes + returns) * 100. */
   returnRatePct: number | null
 }
 
-const n = (v: unknown): number => (v === null || v === undefined || v === "" ? 0 : Number(v))
-const nn = (v: unknown): number | null => (v === null || v === undefined || v === "" ? null : Number(v))
+const numOrNull = (v: unknown): number | null => (v === null || v === undefined || v === "" ? null : Number(v))
+const numOrZero = (v: unknown): number => numOrNull(v) ?? 0
 
 export function isTrendKind(v: unknown): v is TrendKind {
   return v === "code-review" || v === "documentation"
@@ -43,21 +49,27 @@ export async function getStageTrend(kind: TrendKind, grain: TrendGrain, range: T
     const rows = await rpc("pace_cr_trend", args)
     return rows.map((r) => ({
       periodStart: String(r.period_start),
-      tickets: n(r.tickets),
-      storyPoints: n(r.story_points),
-      unpointed: n(r.unpointed),
-      paceSp: nn(r.pace_sp),
-      medianCycleBd: nn(r.median_cycle_bd),
-      returnRatePct: nn(r.return_rate_pct),
+      tickets: numOrZero(r.tickets),
+      storyPoints: numOrZero(r.story_points),
+      unpointed: numOrZero(r.unpointed),
+      storyTickets: null,
+      paceSp: numOrNull(r.pace_sp),
+      forwardEvents: numOrZero(r.forward_events),
+      returnEvents: numOrZero(r.return_events),
+      medianCycleBd: numOrNull(r.median_cycle_bd),
+      returnRatePct: numOrNull(r.return_rate_pct),
     }))
   }
   const rows = await rpc("pace_prd_ready_trend", args)
   return rows.map((r) => ({
     periodStart: String(r.period_start),
-    tickets: n(r.tickets),
-    storyPoints: n(r.story_points),
-    unpointed: n(r.unpointed),
+    tickets: numOrZero(r.tickets),
+    storyPoints: numOrZero(r.story_points),
+    unpointed: numOrZero(r.unpointed),
+    storyTickets: numOrZero(r.story_tickets),
     paceSp: null,
+    forwardEvents: null,
+    returnEvents: null,
     medianCycleBd: null,
     returnRatePct: null,
   }))

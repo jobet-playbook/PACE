@@ -24,25 +24,28 @@ import { Calendar, Clock } from "lucide-react"
 // per-person split yet.
 // ============================================================
 
-type SeriesKey = "storyPoints" | "paceSp" | "medianCycleBd" | "tickets" | "returnRatePct"
+type SeriesKey = "storyPoints" | "paceSp" | "medianCycleBd" | "tickets" | "returnRatePct" | "unpointed" | "storyTickets"
 
 const SERIES: Record<TrendKind, { key: SeriesKey; label: string; color: string }[]> = {
   "code-review": [
     { key: "storyPoints", label: "SP passed review", color: "var(--color-chart-1)" },
-    { key: "paceSp", label: "Pace (SP ÷ passes)", color: "var(--color-chart-2)" },
+    { key: "paceSp", label: "Pace (SP weighted by attempt)", color: "var(--color-chart-2)" },
     { key: "medianCycleBd", label: "Median days in review", color: "var(--color-chart-3)" },
     { key: "tickets", label: "Tickets passed", color: "var(--color-chart-4)" },
     { key: "returnRatePct", label: "Return rate %", color: "var(--color-chart-5)" },
+    { key: "unpointed", label: "Passed without SP", color: "var(--color-muted-foreground)" },
   ],
   documentation: [
     { key: "storyPoints", label: "SP ready for dev", color: "var(--color-chart-1)" },
     { key: "tickets", label: "Tickets ready for dev", color: "var(--color-chart-4)" },
+    { key: "storyTickets", label: "Stories ready for dev", color: "var(--color-chart-2)" },
+    { key: "unpointed", label: "Ready without SP", color: "var(--color-chart-5)" },
   ],
 }
 
 const DESCRIPTION: Record<TrendKind, string> = {
   "code-review":
-    "Moves out of Code Review, from Jira. A pass is any move out of review except back to In Progress (a return). Whole team.",
+    "Moves out of Code Review, from Jira. A return is a move back to In Progress; every other move out counts as a pass (mostly to UX review or QA, a few to Waiting for Epic or Closed). Pace weights SP 1.0 on the first attempt, 0.33 on the second, 0.25 on the third. Whole team.",
   documentation: "Tickets reaching ready for dev for the first time, from Jira. Whole team.",
 }
 
@@ -75,8 +78,9 @@ export function PaceLineChart({ kind }: PaceLineChartProps) {
     fetch(`/api/stage-trend?kind=${kind}&grain=${GRAIN[window]}&range=${range}`, { signal: ctrl.signal })
       .then(async (res) => {
         if (!res.ok) throw new Error(String(res.status))
-        const body = (await res.json()) as { points: StagePoint[] }
-        setState({ status: "ok", points: body.points })
+        const body = (await res.json()) as { points?: unknown }
+        if (!Array.isArray(body.points)) throw new Error("Unexpected response")
+        setState({ status: "ok", points: body.points as StagePoint[] })
       })
       .catch((err: unknown) => {
         if ((err as Error).name !== "AbortError") setState({ status: "error" })
@@ -88,7 +92,8 @@ export function PaceLineChart({ kind }: PaceLineChartProps) {
     () => (state.status === "ok" ? state.points.map((p) => ({ ...p, label: periodLabel(p.periodStart, window) })) : []),
     [state, window],
   )
-  const empty = state.status === "ok" && data.every((p) => p.tickets === 0)
+  // A period with only returns still has something to show (its return rate).
+  const empty = state.status === "ok" && data.every((p) => p.tickets === 0 && !p.returnEvents)
 
   const toggleSeries = (key: SeriesKey) => {
     setActiveSeries(prev =>

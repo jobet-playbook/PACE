@@ -59,7 +59,7 @@ const SEED = [
     ['2026-03-02 10:00', 'In Progress', 'Code Review'],
     ['2026-03-04 10:00', 'Code Review', 'Quality Assurance'],
   ]),
-  // Returned once, then passed, both in week 1: pace 3 / 2 = 1.5; cycle of the
+  // Returned once, then passed, both in week 1: second attempt, pace 3 * 0.33; cycle of the
   // passing stint is Fri 10:00 -> Fri 16:00 = 0.25 bd.
   issue('PBSCR-2', 'Story', 3, '2026-02-20 09:00', [
     ['2026-03-02 11:00', 'In Progress', 'Code Review'],
@@ -78,6 +78,15 @@ const SEED = [
   issue('PBSCR-3', 'Bug', 8, '2026-02-20 09:00', [
     ['2026-03-10 10:00', 'In Progress', 'Code Review'],
     ['2026-03-12 10:00', 'Code Review', 'In Progress'],
+  ]),
+  // Returned in week 1, passed in week 2: still a second attempt in week 2
+  // (returns count over the ticket's whole history), pace 2 * 0.33; the
+  // passing stint is Tue 10:00 -> Wed 10:00 = 1 bd.
+  issue('PBSCR-4', 'Story', 2, '2026-02-20 09:00', [
+    ['2026-03-04 10:00', 'In Progress', 'Code Review'],
+    ['2026-03-05 10:00', 'Code Review', 'In Progress'],
+    ['2026-03-10 10:00', 'In Progress', 'Code Review'],
+    ['2026-03-11 10:00', 'Code Review', 'Design/UX Review'],
   ]),
   // Ready moves (first one per ticket counts): one story in week 1, one task in week 2.
   issue('PBSCR-10', 'Story', 2, '2026-02-20 09:00', [
@@ -137,27 +146,38 @@ async function main() {
     return new Map(r.map((x) => [String(x.ps), x]))
   }
 
-  await check('week 1: two passed tickets, one return', async () => {
+  await check('week 1: two passed tickets, two returns', async () => {
     const w = (await cr()).get('2026-03-02')!
     assert.equal(num(w.tickets), 2)
     assert.equal(num(w.story_points), 8)
     assert.equal(num(w.unpointed), 0)
-    assert.equal(num(w.pace_sp), 6.5) // 5 + 3/2
+    assert.equal(num(w.pace_sp), 5.99) // 5 * 1.0 + 3 * 0.33
     assert.equal(num(w.forward_events), 2)
-    assert.equal(num(w.return_events), 1)
-    assert.equal(num(w.return_rate_pct), 33.3)
+    assert.equal(num(w.return_events), 2)
+    assert.equal(num(w.return_rate_pct), 50)
     assert.equal(num(w.median_cycle_bd), 1.13) // median of 2 and 0.25
   })
 
-  await check('week 2: internal APP move is not an exit; return without a pass', async () => {
+  await check('week 2: internal APP move is not an exit; earlier return still weights the pass', async () => {
     const w = (await cr()).get('2026-03-09')!
-    assert.equal(num(w.tickets), 1)
-    assert.equal(num(w.story_points), 0)
+    assert.equal(num(w.tickets), 2)
+    assert.equal(num(w.story_points), 2)
     assert.equal(num(w.unpointed), 1)
-    assert.equal(num(w.forward_events), 1)
+    assert.equal(num(w.pace_sp), 0.66) // PBSCR-4 on its second attempt; APP-1 unpointed
+    assert.equal(num(w.forward_events), 2)
     assert.equal(num(w.return_events), 1)
-    assert.equal(num(w.return_rate_pct), 50)
+    assert.equal(num(w.return_rate_pct), 33.3)
     assert.equal(num(w.median_cycle_bd), 1)
+  })
+
+  await check('runs as service_role (status map read through the helper)', async () => {
+    await db.exec('set role service_role')
+    try {
+      const r = (await db.query<Row>(`select * from public.pace_cr_trend('week', '1m', '${AS_OF}')`)).rows
+      assert.ok(r.length >= 4)
+    } finally {
+      await db.exec('reset role')
+    }
   })
 
   await check('project filter', async () => {
