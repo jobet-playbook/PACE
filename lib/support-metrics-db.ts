@@ -13,7 +13,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { SupportMetricsData } from './support-workflow'
 
-const SNAPSHOT_MAX_AGE_MS = 23 * 60 * 60 * 1000 // 23 h
+// The sync cron runs once a day, so allow a missed or late run before the
+// snapshot counts as too old.
+const SNAPSHOT_MAX_AGE_MS = 36 * 60 * 60 * 1000 // 36 h
 
 // ── Write ────────────────────────────────────────────────────────────────────
 
@@ -127,14 +129,36 @@ export async function getLastSyncedAt(
 export async function mergeSupportIncremental(
   supabase: SupabaseClient,
   reportId: string,
-  newIssues: import('./support-workflow').SupportIssueData[]
+  newIssues: import('./support-workflow').SupportIssueData[],
+  windowDays = 7
 ): Promise<void> {
-  if (newIssues.length === 0) {
+  if (newIssues.length > 0) {
+    await upsertIssues(supabase, reportId, newIssues)
+  } else {
     console.log('📬 [Support DB] No new issues to merge')
-    return
   }
 
-  // Upsert new issues by front_conversation_id
+  // Keep the report to its window: drop issues resolved before it, so a report
+  // kept up to date by incremental runs doesn't grow forever.
+  const cutoff = new Date(Date.now() - windowDays * 24 * 60 * 60 * 1000).toISOString()
+  const { error: pruneErr } = await supabase
+    .from('pace_support_issues')
+    .delete()
+    .eq('report_id', reportId)
+    .lt('date_resolved', cutoff)
+  if (pruneErr) console.error('⚠️ [Support DB] Prune failed:', pruneErr.message)
+
+  // Recompute agent_stats from full issue set in DB
+  await recomputeAgentStats(supabase, reportId)
+
+  await updateReportTotals(supabase, reportId)
+}
+
+async function upsertIssues(
+  supabase: SupabaseClient,
+  reportId: string,
+  newIssues: import('./support-workflow').SupportIssueData[]
+): Promise<void> {
   const { error: issueErr } = await supabase
     .from('pace_support_issues')
     .upsert(
@@ -160,11 +184,10 @@ export async function mergeSupportIncremental(
     return
   }
   console.log(`📬 [Support DB] Merged ${newIssues.length} new issues`)
+}
 
-  // Recompute agent_stats from full issue set in DB
-  await recomputeAgentStats(supabase, reportId)
-
-  // Update last_synced_at and report totals
+/** Report totals and last_synced_at from the issues now stored for the report. */
+async function updateReportTotals(supabase: SupabaseClient, reportId: string): Promise<void> {
   const { data: allIssues } = await supabase
     .from('pace_support_issues')
     .select('hours_to_resolve, weight, exceeds_24_hours')
@@ -185,6 +208,7 @@ export async function mergeSupportIncremental(
         ? (sorted.length % 2 !== 0 ? sorted[Math.floor(sorted.length / 2)] : parseFloat(((sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2).toFixed(2)))
         : 0,
       p90_cycle_time: sorted.length > 0 ? parseFloat(sorted[Math.max(0, Math.ceil(sorted.length * 0.9) - 1)].toFixed(2)) : 0,
+      report_date: new Date().toISOString().split('T')[0],
       last_synced_at: new Date().toISOString(),
       generated_at: new Date().toISOString(),
     })
