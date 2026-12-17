@@ -179,10 +179,9 @@ async function upsertIssues(
       { onConflict: 'report_id,front_conversation_id' }
     )
 
-  if (issueErr) {
-    console.error('⚠️ [Support DB] Issue upsert failed:', issueErr.message)
-    return
-  }
+  // Throw so the caller stops before moving last_synced_at forward: otherwise
+  // the next run would search after it and never fetch these conversations.
+  if (issueErr) throw new Error(`Support issue upsert failed: ${issueErr.message}`)
   console.log(`📬 [Support DB] Merged ${newIssues.length} new issues`)
 }
 
@@ -198,9 +197,7 @@ async function updateReportTotals(supabase: SupabaseClient, reportId: string): P
   const totalPace = issues.reduce((s, i) => s + (i.weight ?? 1), 0)
   const sorted = [...cycleTimes].sort((a, b) => a - b)
 
-  await supabase
-    .from('pace_support_daily_reports')
-    .update({
+  const totals = {
       total_tickets_resolved: issues.length,
       total_pace_points: totalPace,
       avg_cycle_time: cycleTimes.length > 0 ? parseFloat((cycleTimes.reduce((s, v) => s + v, 0) / cycleTimes.length).toFixed(2)) : 0,
@@ -208,11 +205,22 @@ async function updateReportTotals(supabase: SupabaseClient, reportId: string): P
         ? (sorted.length % 2 !== 0 ? sorted[Math.floor(sorted.length / 2)] : parseFloat(((sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2).toFixed(2)))
         : 0,
       p90_cycle_time: sorted.length > 0 ? parseFloat(sorted[Math.max(0, Math.ceil(sorted.length * 0.9) - 1)].toFixed(2)) : 0,
-      report_date: new Date().toISOString().split('T')[0],
       last_synced_at: new Date().toISOString(),
       generated_at: new Date().toISOString(),
-    })
+  }
+  const today = new Date().toISOString().split('T')[0]
+
+  let { error } = await supabase
+    .from('pace_support_daily_reports')
+    .update({ ...totals, report_date: today })
     .eq('id', reportId)
+  // report_date is unique: if another row already holds today (a manual full
+  // sync, say), keep this row's date and still save the totals.
+  if (error?.code === '23505') {
+    console.warn('⚠️ [Support DB] Another report already has today\'s date; keeping this report\'s date')
+    ;({ error } = await supabase.from('pace_support_daily_reports').update(totals).eq('id', reportId))
+  }
+  if (error) throw new Error(`Support report update failed: ${error.message}`)
 
   console.log(`✅ [Support DB] Incremental merge done: ${issues.length} total issues, ${totalPace} pace pts`)
 }
@@ -229,6 +237,8 @@ async function recomputeAgentStats(
     .select('assignee, hours_to_resolve, weight, exceeds_24_hours')
     .eq('report_id', reportId)
 
+  // Clear first, so agents don't linger on a report the prune has emptied.
+  await supabase.from('pace_support_agent_stats').delete().eq('report_id', reportId)
   if (!issues || issues.length === 0) return
 
   // Group by agent
@@ -242,9 +252,7 @@ async function recomputeAgentStats(
     a.count++
   }
 
-  // Delete + insert agent stats (small table, always recomputed from full issue set)
-  await supabase.from('pace_support_agent_stats').delete().eq('report_id', reportId)
-
+  // Insert agent stats (small table, always recomputed from full issue set)
   const rows = Array.from(agentMap.entries()).map(([name, data]) => {
     const sorted = [...data.cycleTimes].sort((a, b) => a - b)
     return {
@@ -267,7 +275,7 @@ async function recomputeAgentStats(
 // ── Read ─────────────────────────────────────────────────────────────────────
 
 /**
- * Returns the most recent SupportMetricsData if < 23 hours old, otherwise null.
+ * Returns the most recent SupportMetricsData if newer than SNAPSHOT_MAX_AGE_MS, otherwise null.
  */
 export async function readSupportFromDb(
   supabase: SupabaseClient

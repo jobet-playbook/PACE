@@ -6,9 +6,15 @@ import { writeSupportToDb, getLastSyncedAt, mergeSupportIncremental } from '@/li
 import { cachePool } from '@/lib/cache-pool'
 import { isCronAuthorized } from '@/lib/cron-auth'
 
+// Vercel stops the function at 300s.
+export const maxDuration = 300
+
 // A full sync fetches every conversation in the window (hundreds, at Front's
-// rate limit) and takes longer than a Vercel function may run, so the daily
-// cron stays incremental for as long as the last sync is inside the window.
+// rate limit) and takes longer than maxDuration, so the daily cron stays
+// incremental for as long as the last sync is inside the window. One day of
+// conversations takes about 100s; a backlog of more than 2-3 days, or a full
+// sync, has to be run outside Vercel, e.g. against `next dev` started with
+// `vercel env run -e production`, then POST ?mode=full with CRON_SECRET.
 const INCREMENTAL_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000 // 7 days, the report window
 
 /**
