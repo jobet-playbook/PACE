@@ -9,8 +9,8 @@
       "schedule": "27 11 * * 1-5"
     },
     {
-      "path": "/api/support-metrics/sync?mode=full",
-      "schedule": "37 11 * * 1-5"
+      "path": "/api/support-metrics/sync",
+      "schedule": "37 11 * * *"
     }
   ]
 }

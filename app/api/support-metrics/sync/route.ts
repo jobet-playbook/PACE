@@ -6,7 +6,16 @@ import { writeSupportToDb, getLastSyncedAt, mergeSupportIncremental } from '@/li
 import { cachePool } from '@/lib/cache-pool'
 import { isCronAuthorized } from '@/lib/cron-auth'
 
-const INCREMENTAL_MAX_AGE_MS = 23 * 60 * 60 * 1000 // 23h — beyond this, do full sync
+// Vercel stops the function at 300s.
+export const maxDuration = 300
+
+// A full sync fetches every conversation in the window (hundreds, at Front's
+// rate limit) and takes longer than maxDuration, so the daily cron stays
+// incremental for as long as the last sync is inside the window. One day of
+// conversations takes about 100s; a backlog of more than 2-3 days, or a full
+// sync, has to be run outside Vercel, e.g. against `next dev` started with
+// `vercel env run -e production`, then POST ?mode=full with CRON_SECRET.
+const INCREMENTAL_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000 // 7 days, the report window
 
 /**
  * POST /api/support-metrics/sync?mode=full|incremental
@@ -72,16 +81,9 @@ export async function POST(request: NextRequest) {
         sinceTimestamp: sinceUnix,
       })
 
-      if (data.issues.length === 0) {
-        console.log('✅ [Support Sync] Incremental: no new conversations')
-        // Still update last_synced_at
-        await supabase
-          .from('pace_support_daily_reports')
-          .update({ last_synced_at: new Date().toISOString() })
-          .eq('id', lastSync.reportId)
-      } else {
-        await mergeSupportIncremental(supabase, lastSync.reportId, data.issues)
-      }
+      // Merges new conversations (if any), drops ones that fell out of the
+      // window, and recomputes the report totals.
+      await mergeSupportIncremental(supabase, lastSync.reportId, data.issues, days)
 
       await cachePool.clear(cacheKey)
       return NextResponse.json({

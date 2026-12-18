@@ -10,7 +10,7 @@ import { cachePool } from '@/lib/cache-pool'
  *
  * 3-layer read:
  *   1. Memory cache (5 min TTL)
- *   2. Supabase pace_support_* tables (< 23h old)
+ *   2. Supabase pace_support_* tables (< 36h old)
  *   3. Live Front API (fallback — writes to Supabase + warms cache)
  */
 export async function GET(request: NextRequest) {
